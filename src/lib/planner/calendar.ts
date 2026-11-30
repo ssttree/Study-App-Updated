@@ -192,3 +192,16 @@ export function blockEvents(
   const last = days[days.length - 1]?.date ?? first;
   return { events, from: new Date(keyToTime(first)).toISOString(), to: new Date(keyToTime(addDays(last, 1))).toISOString() };
 }
+
+/** The subject a class is for, from its name in your timetable ("Chem", "Maths Ext 1"), or '' if it isn't clear. */
+export function guessSubject(title: string): string {
+  const t = ` ${title.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  if (/ (ext|extension|x) ?2 /.test(t) || / me2 /.test(t)) return 'Maths Extension 2';
+  if (/ (ext|extension|x) ?1 /.test(t) || / me1 /.test(t)) return 'Maths Extension 1';
+  if (/ math|maths| adv /.test(t)) return 'Maths Advanced';
+  if (/ chem/.test(t)) return 'Chemistry';
+  if (/ engineer|engin /.test(t)) return 'Engineering Studies';
+  if (/ english| eng /.test(t)) return 'English Advanced';
+  if (/ business| bus /.test(t)) return 'Business Studies';
+  return '';
+}

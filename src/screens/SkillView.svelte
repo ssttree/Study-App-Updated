@@ -10,18 +10,21 @@
   import QuestionCount, { countPart, savedCount } from '../components/QuestionCount.svelte';
   import { COURSE_SHORT, courseOf, isExtensionWork, mixesCourses, subjectCourse } from '../lib/practice/course';
   import { levelChosen } from '../lib/practice/mix';
-  import { deleteProblem, deleteSkill, moveProblems, saveProblem, saveSkill } from '../lib/db';
+  import { deleteProblem, deleteSkill, mergeSkill, moveProblems, saveProblem, saveSkill } from '../lib/db';
   import { loadPractice, relativeDay, type PracticeCollection } from '../lib/practice/load';
   import { newSkill } from '../lib/practice/mix';
   import { plural } from '../lib/load';
   import { go, href } from '../lib/router.svelte';
-  import type { Problem, Skill } from '../lib/types';
+  import { SUBJECTS, type Problem, type Skill } from '../lib/types';
 
   let { id }: { id: string } = $props();
 
   let data = $state.raw<PracticeCollection | null>(null);
   let name = $state('');
   let dotPoint = $state('');
+  let topic = $state('');
+  let subjectIn = $state('');
+  let mergeInto = $state('');
   let selected = $state<string[]>([]);
   let subName = $state('');
   let moveTo = $state('');
@@ -37,6 +40,8 @@
     const s = data.skills.find((x) => x.id === id);
     name = s?.name ?? '';
     dotPoint = s?.dotPoint ?? '';
+    topic = s?.topic ?? '';
+    subjectIn = s?.subject ?? '';
   }
   load();
 
@@ -81,7 +86,10 @@
 
   async function saveDetails() {
     if (!skill || !name.trim()) return;
-    await saveSkill({ ...skill, name: name.trim(), dotPoint: dotPoint.trim() || undefined });
+    const moved = subjectIn && subjectIn !== skill.subject;
+    await saveSkill({ ...skill, name: name.trim(), dotPoint: dotPoint.trim() || undefined, topic: topic.trim(), subject: subjectIn || skill.subject });
+    // Sub-skills follow their skill to the new subject and module.
+    if (moved || topic.trim() !== skill.topic) for (const c of children) await saveSkill({ ...c, subject: subjectIn || c.subject, topic: topic.trim() });
     saved = true;
     setTimeout(() => (saved = false), 1500);
     await load();
@@ -126,6 +134,23 @@
     );
     await deleteSkill(skill.id);
     go('practice', 'skill', parent.id);
+  }
+
+  /** Skills this one could be merged into: same subject, not its own sub-skills. */
+  const mergeTargets = $derived(
+    (data?.skills.filter((s) => s.subject === skill?.subject && s.id !== id && s.parentId !== id) ?? []).sort(
+      (a, b) => (a.topic || '').localeCompare(b.topic || '') || a.name.localeCompare(b.name),
+    ),
+  );
+  /** Modules already used in this subject, to pick from. */
+  const topics = $derived([...new Set((data?.skills ?? []).filter((s) => s.subject === (subjectIn || skill?.subject)).map((s) => s.topic).filter(Boolean))].sort());
+
+  async function merge() {
+    const target = data?.skills.find((s) => s.id === mergeInto);
+    if (!skill || !target) return;
+    if (!confirm(`Move all ${plural(allProblems.length, 'question')} and your attempts from "${skill.name}" into "${target.name}", then remove "${skill.name}"?`)) return;
+    await mergeSkill(skill.id, target.id);
+    go('practice', 'skill', target.id);
   }
 
   async function removeSkill() {
@@ -186,6 +211,17 @@
 
     <section class="panel details">
       <label class="field">Name<input type="text" bind:value={name} /></label>
+      <label class="field">
+        Module or topic
+        <input type="text" bind:value={topic} list="topics-{id}" placeholder="e.g. Module 5: Equilibrium and acid reactions" />
+        <datalist id="topics-{id}">{#each topics as t (t)}<option value={t}></option>{/each}</datalist>
+      </label>
+      <label class="field">
+        Subject
+        <select bind:value={subjectIn}>
+          {#each SUBJECTS as sub (sub)}<option value={sub}>{sub}</option>{/each}
+        </select>
+      </label>
       <label class="field">Syllabus dot point (optional)<input type="text" bind:value={dotPoint} placeholder="e.g. ME-F2.1" /></label>
       <div class="save">
         <button class="btn small" onclick={saveDetails}>Save</button>
@@ -294,6 +330,16 @@
     <section class="danger-zone">
       {#if parent}
         <button class="btn" onclick={mergeBack}>Merge back into {parent.name}</button>
+      {/if}
+      {#if mergeTargets.length}
+        <span class="merge">
+          <label class="sr-only" for="merge-{id}">Merge into</label>
+          <select id="merge-{id}" bind:value={mergeInto}>
+            <option value="">Merge into another skill...</option>
+            {#each mergeTargets as t (t.id)}<option value={t.id}>{t.topic ? `${t.topic} · ` : ''}{t.name}</option>{/each}
+          </select>
+          <button class="btn" onclick={merge} disabled={!mergeInto}>Merge</button>
+        </span>
       {/if}
       <button class="btn danger" onclick={removeSkill}>Delete skill</button>
     </section>
@@ -467,5 +513,14 @@
   }
   .nowrap {
     white-space: nowrap;
+  }
+  .merge {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .merge select {
+    width: auto;
+    max-width: 340px;
   }
 </style>

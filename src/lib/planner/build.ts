@@ -19,6 +19,7 @@ import type { Availability, DayPlan, PlanItem, StudyWindow, Task, TestPlan } fro
 import { addDays, daysBetween } from './dates';
 import { windowsFor, type DayContext } from './availability';
 import { prepPull, stageOf } from './assessments';
+import { repeatItems, repeatsOf } from './blocks';
 
 export const MIN_FLASHCARDS = 10;
 /** Shortest slice worth planning. */
@@ -282,6 +283,8 @@ function calendarDay(date: string, input: PlannerInput): BuiltDay {
     }
     return true;
   });
+  // Repeats (like flashcards every weekday at 8) for this day, unless you've already got that one.
+  items.push(...repeatItems(repeatsOf(input.availability), date, saved?.items ?? []));
   for (const it of items) if (!it.start) it.windowId = EXTRA_WINDOW;
   items.sort((a, b) => (a.start ?? '99').localeCompare(b.start ?? '99'));
   return { date, windows: [], plan: { date, items, built: input.now ?? Date.now(), closed: saved?.closed }, free: {}, warnings: [] };

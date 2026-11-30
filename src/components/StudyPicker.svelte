@@ -2,7 +2,7 @@
   // Choose what a calendar item is for: practice skills, flashcard decks, or
   // both. Used by the event window and the block editor.
   import { shortSubject } from '../lib/practice/load';
-  import type { Deck, Skill, StudyPick } from '../lib/types';
+  import { SUBJECTS, type Deck, type Skill, type StudyPick } from '../lib/types';
 
   let {
     skills,
@@ -24,7 +24,8 @@
   const skillById = $derived(new Map(skills.map((s) => [s.id, s])));
   const deckById = $derived(new Map(decks.map((d) => [d.id, d])));
 
-  const subjects = $derived([...new Set([...skills.map((s) => s.subject), ...decks.map((d) => d.subject)])].filter(Boolean).sort());
+  // Every one of your subjects, even ones with nothing in them yet, then any other subject a deck uses.
+  const subjects = $derived([...new Set([...SUBJECTS, ...skills.map((s) => s.subject), ...decks.map((d) => d.subject)])].filter(Boolean));
   // Open on the subject of what's already picked, or the hint, or the first one.
   let subject = $state('');
   $effect.pre(() => {
@@ -94,7 +95,7 @@
               </label>
             {/each}
           {:else}
-            <p class="muted small">{search ? 'No skills match.' : 'No skills in this subject yet.'}</p>
+            <p class="muted small">{search ? 'No skills match.' : 'No skills in this subject yet. Import questions in Practice.'}</p>
           {/each}
         </div>
       </fieldset>
@@ -107,7 +108,7 @@
               <span>{d.name}{#if d.module}<span class="dim small">&nbsp;· {d.module}</span>{/if}</span>
             </label>
           {:else}
-            <p class="muted small">No decks in this subject.</p>
+            <p class="muted small">No decks in this subject yet.</p>
           {/each}
         </div>
       </fieldset>

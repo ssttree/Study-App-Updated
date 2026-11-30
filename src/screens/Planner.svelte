@@ -23,7 +23,7 @@
   import { entryItem, trayFor, type TrayEntry } from '../lib/planner/tray';
   import { addDays, clockMinutes, clockText, dateKey, dayLabel, dueLabel, keyToTime, minutesText, weekday } from '../lib/planner/dates';
   import { windowsFor } from '../lib/planner/availability';
-  import { dayEvents, type DayEvent } from '../lib/planner/calendar';
+  import { dayEvents, guessSubject, type DayEvent } from '../lib/planner/calendar';
   import { hasPick, itemColour, itemLink, itemText, KIND_TEXT, pickText, windowTime, type StudyNames } from '../lib/planner/labels';
   import { stageOf, STAGE_LABEL } from '../lib/planner/assessments';
   import { shortSubject } from '../lib/practice/load';
@@ -309,7 +309,14 @@
     const el = e.target as HTMLElement;
     if (el !== e.currentTarget && !el.classList.contains('hline')) return;
     grab = 0;
-    newEvent(date, timeAt(cal, e));
+    const at = timeAt(cal, e);
+    // On a class or other calendar event (like a study period): plan study in it, at its time.
+    const ev = dayEvents(data.calendars, date).timed.find((x) => at >= x.start - 7 && at < x.end);
+    if (ev) {
+      dialogTarget = { mode: 'new', date, start: hhmm(ev.start), minutes: ev.end - ev.start, title: ev.title, subject: guessSubject(ev.title), from: ev.title };
+      return;
+    }
+    newEvent(date, at);
   }
   /** The time (snapped to 15 minutes) at a point on a day column. */
   function timeAt(cal: Cal, e: MouseEvent): number {
@@ -994,7 +1001,7 @@
           }}
           ondrop={(e) => calMode && colDrop(e, cal, day.date)}
           onclick={(e) => colClick(e, cal, day.date)}
-          title={day.date >= data!.today ? 'Click an empty time to add an event' : undefined}
+          title={day.date >= data!.today ? 'Click a time to add an event, or a class (like a study period) to plan study in it' : undefined}
         >
           {#each cal.hours as h (h)}<div class="hline" style:top="{cal.y(h)}px"></div>{/each}
           {#each examsOn(day.date) as x (x.a.id)}
@@ -1103,6 +1110,7 @@
         {text.title}
         {#if item.kind === 'homework' && item.taskId && (tasks.get(item.taskId)?.carryOvers ?? 0) > 0}<span class="tag">carried over</span>{/if}
         {#if item.optional}<span class="tag">optional</span>{/if}
+        {#if item.repeatId}<span class="tag" title="Repeats">↻ repeats</span>{/if}
         {#if item.session}<span class="tag session {item.session}">{item.session === 'apply' ? 'Apply' : 'Practice'}</span>{/if}
       </span>
       <span class="mono small blk-time">{spanText(t)} · {item.minutes} min{tall && text.detail ? ` · ${text.detail}` : ''}</span>
@@ -1137,7 +1145,7 @@
     ondragend={dragEnd}
     title="{text.title}{item.session ? ` (${item.session === 'apply' ? 'Apply' : 'Practice'})` : ''} · {spanText(t)} · {item.minutes} min{item.notes ? `\n${item.notes}` : ''}"
   >
-    <span class="chip-text">{#if item.session}<span class="chip-session {item.session}">{item.session === 'apply' ? 'A' : 'P'}</span>{/if}{text.title}</span>
+    <span class="chip-text">{#if item.repeatId}<span class="dim">↻ </span>{/if}{#if item.session}<span class="chip-session {item.session}">{item.session === 'apply' ? 'A' : 'P'}</span>{/if}{text.title}</span>
   </button>
 {/snippet}
 
