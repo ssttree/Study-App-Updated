@@ -31,7 +31,7 @@ function withItem(plan: DayPlan, id: string, change: (it: PlanItem) => PlanItem)
 
 /** Ticks an item off. Homework time counts towards its task, which is done once nothing is left. */
 export async function completeItem(day: BuiltDay, item: PlanItem, tasks: Task[], now = Date.now()): Promise<void> {
-  await savePlans([withItem(day.plan, item.id, (it) => ({ ...it, status: 'done' }))]);
+  await savePlans([withItem(day.plan, item.id, (it) => ({ ...it, status: 'done', missed: undefined }))]);
   const task = item.taskId ? tasks.find((t) => t.id === item.taskId) : undefined;
   if (task && task.status === 'open') {
     const spent = task.spent + item.minutes;
@@ -42,7 +42,7 @@ export async function completeItem(day: BuiltDay, item: PlanItem, tasks: Task[],
 
 /** Undoes a tick (or a skip). */
 export async function reopenItem(day: BuiltDay, item: PlanItem, tasks: Task[]): Promise<void> {
-  await savePlans([withItem(day.plan, item.id, (it) => ({ ...it, status: 'todo' }))]);
+  await savePlans([withItem(day.plan, item.id, (it) => ({ ...it, status: 'todo', missed: undefined }))]);
   const task = item.taskId ? tasks.find((t) => t.id === item.taskId) : undefined;
   if (task && item.status === 'done') {
     const spent = Math.max(0, task.spent - item.minutes);

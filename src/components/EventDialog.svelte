@@ -21,6 +21,8 @@
   import type { PlannerData } from '../lib/planner/load';
   import { newId } from '../lib/db';
   import { rememberSession } from '../lib/planner/active';
+  import { MISS_LABEL, MISS_REASONS, markMissed } from '../lib/planner/missed';
+  import { isSession } from '../lib/planner/sessions';
   import { SUBJECTS, type SessionType, type StudyPick } from '../lib/types';
 
   let {
@@ -330,6 +332,18 @@
 
     {#if error}<p class="warn small">{error}</p>{/if}
 
+    {#if t.mode === 'item' && item && item.status !== 'done' && t.day.date <= data.today && isSession(item)}
+      <div class="missed-row">
+        <span class="small">{item.missed ? `Missed: ${MISS_LABEL[item.missed]}.` : 'Missed it?'} Why:</span>
+        {#each MISS_REASONS as r (r.id)}
+          <button type="button" class="btn small" class:on={item.missed === r.id} title={r.hint} disabled={saving} onclick={() => run(() => markMissed(t.day.date, item.id, r.id))}>{r.label}</button>
+        {/each}
+        {#if item.status === 'skipped'}
+          <button type="button" class="btn small" disabled={saving} onclick={() => run(() => reopenItem(t.day, item, data.tasks))}>Not missed</button>
+        {/if}
+      </div>
+    {/if}
+
     <div class="foot">
       {#if canStart}
         {#if practiceLink}<button type="button" class="btn primary" disabled={saving} onclick={() => startWith(practiceLink)}>Start practice</button>{/if}
@@ -355,6 +369,19 @@
 </dialog>
 
 <style>
+  .missed-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--warn) 8%, transparent);
+  }
+  .missed-row .on {
+    border-color: var(--warn);
+    color: var(--warn);
+  }
   .session {
     display: flex;
     flex-direction: column;
