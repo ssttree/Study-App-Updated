@@ -40,6 +40,10 @@
   import { waitingForTick, weekSessions } from '../lib/planner/sessions';
   import { celebrate } from '../lib/celebrate';
   import { rememberSession } from '../lib/planner/active';
+  import { MISS_LABEL, markMissed, missedToAsk, type Missed } from '../lib/planner/missed';
+  import MissedAsk from '../components/MissedAsk.svelte';
+  import MissStats from '../components/MissStats.svelte';
+  import type { MissReason } from '../lib/types';
 
   /** A date key: show that day in full instead of today. */
   let { day: dayProp }: { day?: string } = $props();
@@ -57,6 +61,8 @@
   /** Weeks ahead shown in the week view (0 is this week). */
   let weekOffset = $state(0);
   const MAX_WEEKS = 4;
+  /** Weeks back the week view goes: a whole school year. */
+  const MAX_BACK = 52;
 
   async function reload() {
     [data, reviews] = await Promise.all([loadPlanner(Date.now(), HORIZON), listWeeklyReviews()]);
@@ -163,6 +169,34 @@
     cheerTimer = setTimeout(() => (cheer = ''), 4000);
   }
   const waiting = $derived(today ? waitingForTick(today.plan) : []);
+
+  const minutesOfDay = (ts: number) => {
+    const d = new Date(ts);
+    return d.getHours() * 60 + d.getMinutes();
+  };
+  /** Every saved day, with the days being shown as they are now. */
+  const allPlans = $derived.by(() => {
+    if (!data) return [];
+    const m = new Map(data.input.saved);
+    for (const d of data.days) if (m.has(d.date) || d.date === data.today) m.set(d.date, d.plan);
+    return [...m.values()];
+  });
+  const missed = $derived(data ? missedToAsk(allPlans, data.today, minutesOfDay(data.now)) : []);
+  const missTitle = (date: string, itemId: string) => {
+    const it = allPlans.find((p) => p.date === date)?.items.find((x) => x.id === itemId);
+    return it && data ? itemText(it, tasks, assessments, data.today, names).title : 'A session';
+  };
+  function saveMiss(m: Missed, reason: MissReason) {
+    act(() => markMissed(m.date, m.item.id, reason));
+  }
+  async function didIt(m: Missed, el: Element) {
+    const box = el.getBoundingClientRect();
+    const plan = allPlans.find((p) => p.date === m.date);
+    if (!plan || !data) return;
+    const day: BuiltDay = { date: m.date, plan, windows: [], free: {}, warnings: [] };
+    await act(() => completeItem(day, m.item, data!.tasks));
+    cheered(box);
+  }
 
   /** The next thing: the first unfinished item in a window that hasn't ended yet, else anything left. */
   const next = $derived.by(() => {
@@ -638,6 +672,7 @@
     if (!data) return '';
     if (weekOffset === 0) return 'This week';
     if (weekOffset === 1) return 'Next week';
+    if (weekOffset === -1) return 'Last week';
     const start = addDays(mondayOf(data.today), weekOffset * 7);
     const fmt = (k: string, month: boolean) => new Date(keyToTime(k)).toLocaleDateString('en-AU', month ? { day: 'numeric', month: 'short' } : { day: 'numeric' });
     const end = addDays(start, 6);
@@ -737,6 +772,8 @@
       {/each}
     {/if}
 
+    <MissedAsk {missed} today={data.today} title={(m) => missTitle(m.date, m.item.id)} {busy} onreason={saveMiss} ondid={didIt} />
+
     {#if week && weekOffset === 0}
       <section class="week-count" aria-live="polite">
         {#key bump}
@@ -774,8 +811,9 @@
             </div>
           {:else}
             <div class="step">
-              <button class="btn small" onclick={() => weekOffset--} disabled={weekOffset <= 0} aria-label="Previous week">&larr;</button>
+              <button class="btn small" onclick={() => weekOffset--} disabled={weekOffset <= -MAX_BACK} aria-label="Previous week">&larr;</button>
               <strong class="step-now">{weekLabel}</strong>
+              {#if weekOffset !== 0}<button class="btn small" onclick={() => (weekOffset = 0)}>This week</button>{/if}
               <button class="btn small" onclick={() => weekOffset++} disabled={weekOffset >= MAX_WEEKS} aria-label="Next week">&rarr;</button>
             </div>
           {/if}
@@ -917,6 +955,8 @@
           </span>
         </label>
         {/if}
+
+        <MissStats plans={allPlans} today={data.today} title={missTitle} onchanged={reload} />
 
         <nav class="links">
           <a class="link" href={href('planner', 'homework')}>
@@ -1088,6 +1128,7 @@
   <div
     class="blk"
     class:done
+    class:missed={!!item.missed}
     class:tall
     class:pinned={item.pinned}
     style={pos}
@@ -1112,11 +1153,12 @@
         {#if item.optional}<span class="tag">optional</span>{/if}
         {#if item.repeatId}<span class="tag" title="Repeats">↻ repeats</span>{/if}
         {#if item.session}<span class="tag session {item.session}">{item.session === 'apply' ? 'Apply' : 'Practice'}</span>{/if}
+        {#if item.missed}<span class="tag miss">Missed: {MISS_LABEL[item.missed]}</span>{/if}
       </span>
       <span class="mono small blk-time">{spanText(t)} · {item.minutes} min{tall && text.detail ? ` · ${text.detail}` : ''}</span>
       {#if item.notes && height >= 64}<span class="small blk-notes">{item.notes}</span>{/if}
     </button>
-    {#if !done}
+    {#if !done && !item.missed}
       <span class="tools">
         {#if itemLink(item, tasks)}
           <a class="btn small primary" href={itemLink(item, tasks)} onclick={() => startLink(day, item)}>Start</a>
@@ -1136,6 +1178,7 @@
     type="button"
     class="chip"
     class:done={isDone(item, day.date)}
+    class:missed={!!item.missed}
     class:pinned={item.pinned}
     style={pos}
     style:--c={itemColour(item)}
@@ -1143,9 +1186,9 @@
     draggable={item.status === 'todo' && day.date >= data!.today}
     ondragstart={(e) => dragStart(e, day, item)}
     ondragend={dragEnd}
-    title="{text.title}{item.session ? ` (${item.session === 'apply' ? 'Apply' : 'Practice'})` : ''} · {spanText(t)} · {item.minutes} min{item.notes ? `\n${item.notes}` : ''}"
+    title="{item.missed ? `Missed (${MISS_LABEL[item.missed]}): ` : ''}{text.title}{item.session ? ` (${item.session === 'apply' ? 'Apply' : 'Practice'})` : ''} · {spanText(t)} · {item.minutes} min{item.notes ? `\n${item.notes}` : ''}"
   >
-    <span class="chip-text">{#if item.repeatId}<span class="dim">↻ </span>{/if}{#if item.session}<span class="chip-session {item.session}">{item.session === 'apply' ? 'A' : 'P'}</span>{/if}{text.title}</span>
+    <span class="chip-text">{#if item.repeatId}<span class="dim">↻ </span>{/if}{#if item.session}<span class="chip-session {item.session}">{item.session === 'apply' ? 'A' : 'P'}</span>{/if}{text.title}{#if item.missed}<span class="chip-miss"> · {MISS_LABEL[item.missed]}</span>{/if}</span>
   </button>
 {/snippet}
 
@@ -1872,6 +1915,23 @@
     background: var(--surface-2);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius);
+  }
+  .blk.missed,
+  .chip.missed {
+    opacity: 0.6;
+    border-style: dashed;
+  }
+  .blk.missed .blk-title,
+  .chip.missed .chip-text {
+    text-decoration: line-through;
+    text-decoration-color: var(--warn);
+  }
+  .tag.miss,
+  .chip-miss {
+    color: var(--warn);
+  }
+  .tag.miss {
+    border-color: var(--warn);
   }
   select.mini {
     width: auto;

@@ -36,7 +36,8 @@ export function layoutDay(windows: StudyWindow[], items: PlanItem[]): DayLayout 
   const timed: TimedItem[] = [];
   const loose: PlanItem[] = [];
   for (const item of items) {
-    if (item.start && item.status !== 'skipped') {
+    // A missed session stays where it was, marked with why.
+    if (item.start && (item.status !== 'skipped' || item.missed)) {
       const start = clockMinutes(item.start);
       timed.push({ item, windowId: item.windowId, start, end: start + Math.max(1, item.minutes) });
       continue;
