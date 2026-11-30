@@ -436,8 +436,9 @@ export interface BlockTemplate {
 /** event: something you added by hand or dragged in from one of your blocks. */
 export type PlanItemKind = 'flashcards' | 'homework' | 'problems' | 'prep' | 'final' | 'event';
 export type PlanItemStatus = 'todo' | 'done' | 'skipped';
-/** Why a study session was missed. */
-export type MissReason = 'busy' | 'lazy' | 'tired';
+/** Why a study session was missed: one of the built-in ids (busy, lazy, tired) or your own words. */
+export type MissReason = string;
+export type BuiltInMissReason = 'busy' | 'lazy' | 'tired';
 
 export interface PlanItem {
   id: string;
@@ -469,8 +470,8 @@ export interface PlanItem {
   notes?: string;
   /** Made by a repeat: the rule it comes from. */
   repeatId?: string;
-  /** Missed (status skipped): why. */
-  missed?: MissReason;
+  /** Missed (status skipped): why. A list since you can pick several; older items hold one. */
+  missed?: MissReason | MissReason[];
 }
 
 export interface DayPlan {

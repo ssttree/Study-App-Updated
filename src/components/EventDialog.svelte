@@ -21,14 +21,16 @@
   import type { PlannerData } from '../lib/planner/load';
   import { newId } from '../lib/db';
   import { rememberSession } from '../lib/planner/active';
-  import { MISS_LABEL, MISS_REASONS, markMissed } from '../lib/planner/missed';
+  import { markMissed, reasonsOf, reasonsText } from '../lib/planner/missed';
+  import ReasonPicker from './ReasonPicker.svelte';
   import { isSession } from '../lib/planner/sessions';
-  import { SUBJECTS, type SessionType, type StudyPick } from '../lib/types';
+  import { SUBJECTS, type MissReason, type SessionType, type StudyPick } from '../lib/types';
 
   let {
     target,
     data,
     names,
+    past = [],
     onclose,
     onchanged,
     ondone,
@@ -36,6 +38,8 @@
     target: EventTarget;
     data: PlannerData;
     names: StudyNames;
+    /** Your own missed reasons from before, to pick again. */
+    past?: MissReason[];
     onclose: () => void;
     /** Something was saved: reload the planner. */
     onchanged: () => Promise<void> | void;
@@ -334,10 +338,10 @@
 
     {#if t.mode === 'item' && item && item.status !== 'done' && t.day.date <= data.today && isSession(item)}
       <div class="missed-row">
-        <span class="small">{item.missed ? `Missed: ${MISS_LABEL[item.missed]}.` : 'Missed it?'} Why:</span>
-        {#each MISS_REASONS as r (r.id)}
-          <button type="button" class="btn small" class:on={item.missed === r.id} title={r.hint} disabled={saving} onclick={() => run(() => markMissed(t.day.date, item.id, r.id))}>{r.label}</button>
-        {/each}
+        <span class="small">{reasonsOf(item).length ? `Missed: ${reasonsText(item)}.` : 'Missed it?'} Why (pick any):</span>
+        {#key item.id + reasonsText(item)}
+          <ReasonPicker selected={reasonsOf(item)} {past} busy={saving} saveLabel={reasonsOf(item).length ? 'Save reasons' : 'Mark missed'} onsave={(rs) => run(() => markMissed(t.day.date, item.id, rs))} />
+        {/key}
         {#if item.status === 'skipped'}
           <button type="button" class="btn small" disabled={saving} onclick={() => run(() => reopenItem(t.day, item, data.tasks))}>Not missed</button>
         {/if}
@@ -371,16 +375,12 @@
 <style>
   .missed-row {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
     gap: 6px 8px;
     padding: 10px 12px;
     border-radius: 10px;
     background: color-mix(in srgb, var(--warn) 8%, transparent);
-  }
-  .missed-row .on {
-    border-color: var(--warn);
-    color: var(--warn);
   }
   .session {
     display: flex;

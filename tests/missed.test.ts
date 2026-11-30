@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { markMissed, missedToAsk, missStats } from '../src/lib/planner/missed';
+import { cleanReasons, markMissed, missedToAsk, missStats, pastReasons, reasonsOf, reasonsText } from '../src/lib/planner/missed';
 import { DB_NAME, getPlan, resetDbConnection, savePlans } from '../src/lib/db';
 import type { DayPlan, PlanItem } from '../src/lib/types';
 
@@ -39,6 +39,38 @@ describe('asking about missed sessions', () => {
     const tie: DayPlan[] = [{ date: TODAY, built: 0, items: [item({ id: 'p', status: 'skipped', missed: 'lazy' }), item({ id: 'q', status: 'skipped', missed: 'busy' })] }];
     expect(missStats(tie).top).toBeNull();
   });
+
+  it('counts a session with several reasons once in the total and once for each reason', () => {
+    const two: DayPlan[] = [
+      { date: TODAY, built: 0, items: [item({ id: 'p', status: 'skipped', missed: ['tired', 'Soccer ran late'] }), item({ id: 'q', status: 'skipped', missed: ['soccer ran late'] })] },
+    ];
+    const s = missStats(two);
+    expect(s.total).toBe(2);
+    expect(s.counts).toEqual({ busy: 0, lazy: 0, tired: 1, 'Soccer ran late': 2 });
+    expect(s.top).toBe('Soccer ran late');
+  });
+});
+
+describe('your own reasons', () => {
+  it('reads old single reasons and new lists', () => {
+    expect(reasonsOf({ missed: 'busy' })).toEqual(['busy']);
+    expect(reasonsOf({ missed: ['busy', 'Sick'] })).toEqual(['busy', 'Sick']);
+    expect(reasonsOf({})).toEqual([]);
+    expect(reasonsText({ missed: ['tired', 'Sick'] })).toBe('Tired, Sick');
+  });
+
+  it('tidies typed reasons: built-ins by id, no repeats, no blanks', () => {
+    expect(cleanReasons(['  Busy ', 'sick', 'Sick', '', 'forgot   book'])).toEqual(['busy', 'sick', 'forgot book']);
+  });
+
+  it('lists past reasons you wrote, most used first, without busy, tired or lazy', () => {
+    const plans: DayPlan[] = [
+      { date: '2026-11-20', built: 0, items: [item({ id: 'a', status: 'skipped', missed: ['Sick', 'tired'] })] },
+      { date: '2026-11-25', built: 0, items: [item({ id: 'b', status: 'skipped', missed: ['Soccer'] }), item({ id: 'c', status: 'skipped', missed: ['soccer'] })] },
+      { date: '2026-11-28', built: 0, items: [item({ id: 'd', status: 'skipped', missed: 'Forgot' })] },
+    ];
+    expect(pastReasons(plans)).toEqual(['Soccer', 'Forgot', 'Sick']);
+  });
 });
 
 describe('saving a reason', () => {
@@ -53,10 +85,15 @@ describe('saving a reason', () => {
   it('marks it skipped with the reason, and can take it back', async () => {
     await savePlans([{ date: TODAY, built: 0, items: [item({ id: 'a' })] }]);
     await markMissed(TODAY, 'a', 'lazy');
-    expect((await getPlan(TODAY))!.items[0]).toMatchObject({ status: 'skipped', missed: 'lazy' });
+    expect((await getPlan(TODAY))!.items[0]).toMatchObject({ status: 'skipped', missed: ['lazy'] });
+    await markMissed(TODAY, 'a', ['Tired', 'Soccer ran late', 'soccer ran late']);
+    expect((await getPlan(TODAY))!.items[0].missed).toEqual(['tired', 'Soccer ran late']);
     await markMissed(TODAY, 'a', null);
     const back = (await getPlan(TODAY))!.items[0];
     expect(back.status).toBe('todo');
     expect(back.missed).toBeUndefined();
+    await markMissed(TODAY, 'a', ['Sick']);
+    await markMissed(TODAY, 'a', []);
+    expect((await getPlan(TODAY))!.items[0].status).toBe('todo');
   });
 });

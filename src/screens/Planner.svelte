@@ -40,7 +40,7 @@
   import { waitingForTick, weekSessions } from '../lib/planner/sessions';
   import { celebrate } from '../lib/celebrate';
   import { rememberSession } from '../lib/planner/active';
-  import { MISS_LABEL, markMissed, missedToAsk, type Missed } from '../lib/planner/missed';
+  import { markMissed, missedToAsk, pastReasons, reasonsOf, reasonsText, type Missed } from '../lib/planner/missed';
   import MissedAsk from '../components/MissedAsk.svelte';
   import MissStats from '../components/MissStats.svelte';
   import type { MissReason } from '../lib/types';
@@ -186,8 +186,10 @@
     const it = allPlans.find((p) => p.date === date)?.items.find((x) => x.id === itemId);
     return it && data ? itemText(it, tasks, assessments, data.today, names).title : 'A session';
   };
-  function saveMiss(m: Missed, reason: MissReason) {
-    act(() => markMissed(m.date, m.item.id, reason));
+  /** Your own missed reasons from before, most used first. */
+  const pastMiss = $derived(pastReasons(allPlans));
+  function saveMiss(m: Missed, reasons: MissReason[]) {
+    act(() => markMissed(m.date, m.item.id, reasons));
   }
   async function didIt(m: Missed, el: Element) {
     const box = el.getBoundingClientRect();
@@ -772,7 +774,7 @@
       {/each}
     {/if}
 
-    <MissedAsk {missed} today={data.today} title={(m) => missTitle(m.date, m.item.id)} {busy} onreason={saveMiss} ondid={didIt} />
+    <MissedAsk {missed} today={data.today} title={(m) => missTitle(m.date, m.item.id)} {busy} past={pastMiss} onreason={saveMiss} ondid={didIt} />
 
     {#if week && weekOffset === 0}
       <section class="week-count" aria-live="polite">
@@ -992,7 +994,7 @@
 
 {#if dialogTarget && data}
   {#key dialogTarget}
-    <EventDialog target={dialogTarget} {data} {names} onclose={() => (dialogTarget = null)} onchanged={reload} ondone={() => cheered()} />
+    <EventDialog target={dialogTarget} {data} {names} past={pastMiss} onclose={() => (dialogTarget = null)} onchanged={reload} ondone={() => cheered()} />
   {/key}
 {/if}
 
@@ -1128,7 +1130,7 @@
   <div
     class="blk"
     class:done
-    class:missed={!!item.missed}
+    class:missed={reasonsOf(item).length > 0}
     class:tall
     class:pinned={item.pinned}
     style={pos}
@@ -1153,12 +1155,12 @@
         {#if item.optional}<span class="tag">optional</span>{/if}
         {#if item.repeatId}<span class="tag" title="Repeats">↻ repeats</span>{/if}
         {#if item.session}<span class="tag session {item.session}">{item.session === 'apply' ? 'Apply' : 'Practice'}</span>{/if}
-        {#if item.missed}<span class="tag miss">Missed: {MISS_LABEL[item.missed]}</span>{/if}
+        {#if reasonsOf(item).length}<span class="tag miss">Missed: {reasonsText(item)}</span>{/if}
       </span>
       <span class="mono small blk-time">{spanText(t)} · {item.minutes} min{tall && text.detail ? ` · ${text.detail}` : ''}</span>
       {#if item.notes && height >= 64}<span class="small blk-notes">{item.notes}</span>{/if}
     </button>
-    {#if !done && !item.missed}
+    {#if !done && !reasonsOf(item).length}
       <span class="tools">
         {#if itemLink(item, tasks)}
           <a class="btn small primary" href={itemLink(item, tasks)} onclick={() => startLink(day, item)}>Start</a>
@@ -1178,7 +1180,7 @@
     type="button"
     class="chip"
     class:done={isDone(item, day.date)}
-    class:missed={!!item.missed}
+    class:missed={reasonsOf(item).length > 0}
     class:pinned={item.pinned}
     style={pos}
     style:--c={itemColour(item)}
@@ -1186,9 +1188,9 @@
     draggable={item.status === 'todo' && day.date >= data!.today}
     ondragstart={(e) => dragStart(e, day, item)}
     ondragend={dragEnd}
-    title="{item.missed ? `Missed (${MISS_LABEL[item.missed]}): ` : ''}{text.title}{item.session ? ` (${item.session === 'apply' ? 'Apply' : 'Practice'})` : ''} · {spanText(t)} · {item.minutes} min{item.notes ? `\n${item.notes}` : ''}"
+    title="{reasonsOf(item).length ? `Missed (${reasonsText(item)}): ` : ''}{text.title}{item.session ? ` (${item.session === 'apply' ? 'Apply' : 'Practice'})` : ''} · {spanText(t)} · {item.minutes} min{item.notes ? `\n${item.notes}` : ''}"
   >
-    <span class="chip-text">{#if item.repeatId}<span class="dim">↻ </span>{/if}{#if item.session}<span class="chip-session {item.session}">{item.session === 'apply' ? 'A' : 'P'}</span>{/if}{text.title}{#if item.missed}<span class="chip-miss"> · {MISS_LABEL[item.missed]}</span>{/if}</span>
+    <span class="chip-text">{#if item.repeatId}<span class="dim">↻ </span>{/if}{#if item.session}<span class="chip-session {item.session}">{item.session === 'apply' ? 'A' : 'P'}</span>{/if}{text.title}{#if reasonsOf(item).length}<span class="chip-miss"> · {reasonsText(item)}</span>{/if}</span>
   </button>
 {/snippet}
 
