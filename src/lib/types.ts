@@ -386,6 +386,25 @@ export interface Availability {
   planMode?: 'calendar' | 'windows';
   /** Blocks you made for sessions you plan again and again, to drag onto the calendar. */
   blocks?: BlockTemplate[];
+  /** Calendar items that repeat, like flashcards every weekday at 8. */
+  repeats?: RepeatRule[];
+}
+
+/** A calendar item that comes back on set days of the week, at the same time. */
+export interface RepeatRule {
+  id: string;
+  /** Days of the week it's on, 0 Sunday to 6 Saturday. */
+  days: number[];
+  /** HH:MM. */
+  start: string;
+  /** First date (YYYY-MM-DD) it's on. */
+  from: string;
+  /** Last date it's on, once you stop it. */
+  until?: string;
+  /** What each one is: an event with its name, length, subject, study and description. */
+  item: Omit<PlanItem, 'id' | 'windowId' | 'pinned' | 'status' | 'start'>;
+  /** Dates you took one off or moved it. */
+  except?: string[];
 }
 
 /** What a calendar item is for: practice skills and flashcard decks. Empty means nothing chosen. */
@@ -446,6 +465,8 @@ export interface PlanItem {
   session?: SessionType;
   /** A description you write for it: what to do, which pages, what to bring. */
   notes?: string;
+  /** Made by a repeat: the rule it comes from. */
+  repeatId?: string;
 }
 
 export interface DayPlan {

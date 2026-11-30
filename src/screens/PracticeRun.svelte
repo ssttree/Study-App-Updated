@@ -58,6 +58,11 @@
   let everything = $state.raw<PracticeCollection | null>(null);
   let editing = $state(false);
   let flagging = $state(false);
+  /** A planner block ("45m"): questions keep coming until the time is up, however many that is. 0 means a set list. */
+  let timeLimit = $state(0);
+  /** Builds more questions for a timed block. */
+  let more: ((minutes: number) => MixItem[]) | null = null;
+  let timeUpEnded = $state(false);
 
   $effect(() => {
     const t = setInterval(() => (now = Date.now()), 1000);
@@ -80,41 +85,47 @@
     const asked = /^\d+m$/.test(last) ? Number(last.slice(0, -1)) : 0;
     const count = /^\d+q$/.test(last) ? Number(last.slice(0, -1)) : 0;
     // Room for that many questions at the longest (a 25 mark question), then cut to the number asked for.
-    const minutes = count ? count * 40 : asked || d.settings.problemMinutes;
+    // A timed block gets a few rounds' worth, and more are added if you get through them.
+    const minutes = count ? count * 40 : asked ? asked * 2 : d.settings.problemMinutes;
+    timeLimit = asked * 60_000;
     const [kind, ...rest] = asked || count ? parts.slice(0, -1) : parts;
     if (kind === 'plan') {
       const plan = d.plans.find((p) => p.id === rest[0]);
       if (plan) {
         planId = plan.id;
         title = plan.name;
-        items = buildTestPrep(d, plan, minutes);
+        more = (m) => buildTestPrep(d, plan, m);
       }
     } else if (kind === 'task') {
       const task = await getTask(rest[0]);
       title = task?.title ?? 'Homework';
-      items = task ? buildHomeworkSet(d, taskSkillIds(task), task.created, minutes) : [];
+      if (task) more = (m) => buildHomeworkSet(d, taskSkillIds(task), task.created, m);
     } else if (kind === 'skills') {
       // Skills picked for a calendar block, as one comma list.
       const ids = (rest[0] ?? '').split(',').filter(Boolean);
       const names = ids.map((id) => d.skills.find((s) => s.id === id)?.name).filter(Boolean);
       title = names.length > 2 ? `${names.slice(0, 2).join(' + ')} + ${names.length - 2} more` : names.join(' + ') || 'Skills';
-      items = buildPickedSet(d, ids, minutes);
+      more = (m) => buildPickedSet(d, ids, m);
     } else if (kind === 'skill') {
       const skill = d.skills.find((s) => s.id === rest[0]);
       title = skill?.name ?? 'Skill';
-      items = buildSkillSet(d, rest[0], minutes);
+      more = (m) => buildSkillSet(d, rest[0], m);
     } else {
       title = rest.map(shortSubject).join(' + ') + ' mix';
-      items = buildDailyMix(d, { subjects: rest, minutes, dayEnd: d.dayEnd });
+      more = (m) => buildDailyMix(d, { subjects: rest, minutes: m, dayEnd: d.dayEnd });
     }
+    items = more ? more(minutes) : [];
     if (count) items = items.slice(0, count);
+    if (!timeLimit) more = null;
     loaded = true;
     startedAt = questionAt = Date.now();
   }
   start();
 
   const current = $derived(items[index]);
-  const finished = $derived(loaded && index >= items.length);
+  const finished = $derived(loaded && (index >= items.length || timeUpEnded));
+  const timeLeft = $derived(timeLimit ? Math.max(0, timeLimit - Math.max(0, now - startedAt)) : 0);
+  const timeUp = $derived(!!timeLimit && timeLeft === 0);
   const plannedMinutes = $derived(Math.round(items.reduce((m, i) => m + costMinutes(i.problem, i.skill.subject), 0)));
   const elapsed = $derived(Math.max(0, now - startedAt));
   const onQuestion = $derived(Math.max(0, now - questionAt));
@@ -175,8 +186,24 @@
     next();
   }
 
+  /** Timed block: once the time is up the block ends after the question you were on. Otherwise more questions come. */
+  function topUp() {
+    if (!timeLimit || !more) return;
+    if (Date.now() - startedAt >= timeLimit) {
+      timeUpEnded = true;
+      return;
+    }
+    if (index < items.length - 1) return;
+    // Questions not done yet this block first; once they run out, the same ones come round again.
+    const seen = new Set(items.map((it) => it.problem.id));
+    const fresh = more(Math.max(30, timeLimit / 60_000));
+    const unseen = fresh.filter((it) => !seen.has(it.problem.id));
+    items = [...items, ...(unseen.length ? unseen : fresh)];
+  }
+
   function next() {
     index += 1;
+    topUp();
     revealed = false;
     picked = null;
     rightLetter = null;
@@ -192,6 +219,7 @@
     // Move it to the end, in case you want to come back to it.
     const item = current;
     items = [...items.slice(0, index), ...items.slice(index + 1), item];
+    topUp();
     revealed = false;
     picked = null;
     method = null;
@@ -247,7 +275,12 @@
     <a class="back" href={href('practice')}>{finished ? '← Practice' : '← Pause block'}</a>
     <span class="title">{title}</span>
     {#if loaded && !finished && items.length}
-      <span class="mono muted time">{clock(elapsed)} of ~{plannedMinutes} min</span>
+      {#if timeLimit}
+        <span class="mono time" class:muted={!timeUp} class:accent={timeUp}>{timeUp ? "Time's up: finish this one" : `${clock(timeLeft)} left`}</span>
+        {#if results.length}<button class="btn small" onclick={() => (timeUpEnded = true)}>End block</button>{/if}
+      {:else}
+        <span class="mono muted time">{clock(elapsed)} of ~{plannedMinutes} min</span>
+      {/if}
     {/if}
   </header>
 
@@ -262,7 +295,7 @@
     </main>
   {:else if finished}
     <main class="empty">
-      <div class="eyebrow accent">Block done</div>
+      <div class="eyebrow accent">{timeUpEnded ? "Time's up" : 'Block done'}</div>
       <h1>{plural(summary.n, 'question')} in {summary.minutes} min</h1>
       <p class="muted">
         Right {blockWord} on {summary.methodRight}% of them{summary.again ? `, and ${summary.again} to come back to soon` : ''}.
@@ -279,7 +312,7 @@
     <div class="layout">
       <aside>
         <ol class="list">
-          {#each items as it, i (i)}
+          {#each timeLimit ? items.slice(0, index + 1) : items as it, i (i)}
             {@const r = results[i]}
             <li class="q" class:now={i === index} class:dim={i > index}>
               <span class="mono num">{i + 1}</span>
@@ -297,7 +330,7 @@
 
       <main class="work">
         <div class="q-head">
-          <h1>Question {index + 1} of {items.length}</h1>
+          <h1>{timeLimit ? `Question ${index + 1}` : `Question ${index + 1} of ${items.length}`}</h1>
           <span class="mono muted small">
             <!-- A textbook label ("Ex 1.04 Q12") names the section, so it waits for the reveal like the skill name. -->
             {sourceName[current.problem.source]}{current.problem.label && (revealed || current.problem.source !== 'textbook') ? ` · ${current.problem.label}` : ''}

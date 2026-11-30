@@ -314,6 +314,61 @@ export async function deleteSkill(id: string): Promise<void> {
   await tx.done;
 }
 
+/**
+ * Merges one skill into another: its questions, your goes at them and its
+ * sub-skills move across, assessments and homework point at the one kept,
+ * and the merged skill is removed. The kept skill's schedule stays as it is.
+ */
+export async function mergeSkill(fromId: string, intoId: string): Promise<void> {
+  if (fromId === intoId) return;
+  const database = await db();
+  const tx = database.transaction(['skills', 'problems', 'attempts', 'testPlans', 'tasks'], 'readwrite');
+  const now = Date.now();
+  const into = await tx.objectStore('skills').get(intoId);
+  if (!into) throw new Error('That skill no longer exists.');
+  for (const p of await tx.objectStore('problems').index('skillId').getAll(fromId)) {
+    await tx.objectStore('problems').put({ ...p, skillId: intoId });
+  }
+  for (const a of await tx.objectStore('attempts').index('skillId').getAll(fromId)) {
+    await tx.objectStore('attempts').put({ ...a, skillId: intoId });
+  }
+  for (const s of await tx.objectStore('skills').getAll()) {
+    if (s.parentId === fromId) await tx.objectStore('skills').put({ ...s, parentId: intoId === s.id ? undefined : intoId, updated: now });
+  }
+  const swap = (ids: string[] | undefined) => (ids ? [...new Set(ids.map((x) => (x === fromId ? intoId : x)))] : ids);
+  for (const plan of await tx.objectStore('testPlans').getAll()) {
+    if (plan.skillIds.includes(fromId) || plan.badSkillIds?.includes(fromId)) {
+      await tx.objectStore('testPlans').put({ ...plan, skillIds: swap(plan.skillIds)!, badSkillIds: swap(plan.badSkillIds) });
+    }
+  }
+  for (const t of await tx.objectStore('tasks').getAll()) {
+    if (t.skillIds?.includes(fromId) || t.skillId === fromId) {
+      await tx.objectStore('tasks').put({ ...t, skillIds: swap(t.skillIds ?? (t.skillId ? [t.skillId] : [])), skillId: undefined });
+    }
+  }
+  // Questions taught in either skill count as taught.
+  const from = await tx.objectStore('skills').get(fromId);
+  if (from?.on && !into.on) await tx.objectStore('skills').put({ ...into, on: true, updated: now });
+  await tx.objectStore('skills').delete(fromId);
+  await tx.done;
+}
+
+/** Renames a module (topic) on every skill in it, which merges it with a module of the new name. */
+export async function renameTopic(subject: string, from: string, to: string): Promise<number> {
+  const database = await db();
+  const tx = database.transaction('skills', 'readwrite');
+  const now = Date.now();
+  let n = 0;
+  for (const s of await tx.store.getAll()) {
+    if (s.subject === subject && (s.topic || '') === from) {
+      await tx.store.put({ ...s, topic: to.trim(), updated: now });
+      n++;
+    }
+  }
+  await tx.done;
+  return n;
+}
+
 export async function listProblems(skillId?: string): Promise<Problem[]> {
   const database = await db();
   const problems = skillId ? await database.getAllFromIndex('problems', 'skillId', skillId) : await database.getAll('problems');

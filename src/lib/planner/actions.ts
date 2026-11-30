@@ -1,9 +1,9 @@
 // Changes you make to a plan or a task. Each one saves straight away and the
 // screen reloads, which rebuilds everything you haven't touched.
 
-import { newId, saveAvailability, saveTask, savePlans } from '../db';
-import type { Availability, BlockTemplate, DayPlan, PlanItem, Task } from '../types';
-import { changedItem, withBlock, withoutBlock, type ItemChanges } from './blocks';
+import { getAvailability, newId, saveAvailability, saveTask, savePlans } from '../db';
+import type { Availability, BlockTemplate, DayPlan, PlanItem, RepeatRule, Task } from '../types';
+import { changedItem, exceptRepeat, stopRepeat, withBlock, withoutBlock, withRepeat, type ItemChanges } from './blocks';
 import { CALENDAR_WINDOW, remaining, type BuiltDay } from './build';
 import type { QuickTask } from './quickadd';
 
@@ -88,10 +88,13 @@ export async function moveItem(days: BuiltDay[], fromDate: string, itemId: strin
   }
   const to = days.find((d) => d.date === toDate);
   const target: DayPlan = to?.plan ?? { date: toDate, items: [], built: Date.now() };
+  // One day of a repeat moved to another day: it's a one-off now, and its old day stays empty.
+  if (moved.repeatId) delete moved.repeatId;
   await savePlans([
     { ...from.plan, items: from.plan.items.filter((it) => it.id !== itemId) },
     { ...target, items: [...target.items, moved] },
   ]);
+  if (item.repeatId) await saveAvailability(exceptRepeat(await getAvailability(), item.repeatId, fromDate));
 }
 
 /** Calendar mode: moves an item to a time, on the same day or another one. */
@@ -125,6 +128,18 @@ export async function addItem(day: BuiltDay, item: PlanItem): Promise<void> {
 
 export async function removeItem(day: BuiltDay, item: PlanItem): Promise<void> {
   await savePlans([{ ...day.plan, items: day.plan.items.filter((it) => it.id !== item.id) }]);
+  // A repeat taken off one day stays off that day; the others are left alone.
+  if (item.repeatId) await saveAvailability(exceptRepeat(await getAvailability(), item.repeatId, day.date));
+}
+
+/** Makes a repeat, or changes one (and every day it hasn't been touched yet). */
+export async function saveRepeat(rule: RepeatRule): Promise<void> {
+  await saveAvailability(withRepeat(await getAvailability(), rule));
+}
+
+/** Stops a repeat from this date on; days already done stay. */
+export async function endRepeat(id: string, from: string): Promise<void> {
+  await saveAvailability(stopRepeat(await getAvailability(), id, from));
 }
 
 // Tasks

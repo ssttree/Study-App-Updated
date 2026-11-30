@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { saveSkill } from '../lib/db';
+  import { renameTopic, saveSkill } from '../lib/db';
   import { loadPractice, relativeDay, type PracticeCollection } from '../lib/practice/load';
   import { plural } from '../lib/load';
   import { href } from '../lib/router.svelte';
@@ -78,6 +78,18 @@
     return 'next ' + relativeDay(s.fsrs.due, data!.dayEnd);
   }
 
+  // Renaming a module: pick another module's name to put them together.
+  let renaming = $state<{ subject: string; from: string; to: string } | null>(null);
+  async function saveRename() {
+    if (!renaming) return;
+    const to = renaming.to.trim();
+    const from = renaming.from === 'Other' ? '' : renaming.from;
+    if (to !== from) await renameTopic(renaming.subject, from, to);
+    renaming = null;
+    await load();
+  }
+  const topicsOf = (subject: string) => [...new Set((data?.skills ?? []).filter((s) => s.subject === subject).map((s) => s.topic).filter(Boolean))].sort();
+
   async function toggle(s: Skill) {
     await saveSkill({ ...s, on: !s.on });
     await load();
@@ -116,7 +128,29 @@
     <section>
       <h2>{g.subject}</h2>
       {#each g.topics as t (t.topic)}
-        <div class="topic eyebrow">{t.topic}</div>
+        {#if renaming && renaming.subject === g.subject && renaming.from === t.topic}
+          <div class="topic-edit">
+            <input
+              type="text"
+              bind:value={renaming.to}
+              list="topics-{g.subject}"
+              aria-label="Module name"
+              onkeydown={(e) => {
+                if (e.key === 'Enter') saveRename();
+                if (e.key === 'Escape') renaming = null;
+              }}
+            />
+            <datalist id="topics-{g.subject}">{#each topicsOf(g.subject).filter((x) => x !== t.topic) as x (x)}<option value={x}></option>{/each}</datalist>
+            <button class="btn small primary" onclick={saveRename}>Save</button>
+            <button class="btn small" onclick={() => (renaming = null)}>Cancel</button>
+            <span class="muted small">Use another module's name to put them together.</span>
+          </div>
+        {:else}
+          <div class="topic-line">
+            <div class="topic eyebrow">{t.topic}</div>
+            <button class="linkish small" onclick={() => (renaming = { subject: g.subject, from: t.topic, to: t.topic === 'Other' ? '' : t.topic })}>Rename</button>
+          </div>
+        {/if}
         {#each t.skills as { skill, questions, ext, adv } (skill.id)}
           <div class="row" class:child={!!skill.parentId}>
             <label class="taught">
@@ -192,5 +226,32 @@
   }
   .small {
     font-size: 13px;
+  }
+  .topic-line {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .linkish {
+    border: 0;
+    background: none;
+    color: var(--dim);
+    cursor: pointer;
+    padding: 0;
+    text-decoration: underline;
+  }
+  .linkish:hover {
+    color: var(--text);
+  }
+  .topic-edit {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin: 14px 0 6px;
+  }
+  .topic-edit input {
+    width: auto;
+    min-width: 320px;
   }
 </style>

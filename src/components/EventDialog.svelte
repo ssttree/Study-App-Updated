@@ -4,7 +4,7 @@
 
   /** What the window is open for. */
   export type EventTarget =
-    | { mode: 'new'; date: string; start: string; minutes?: number }
+    | { mode: 'new'; date: string; start: string; minutes?: number; title?: string; subject?: string; from?: string }
     | { mode: 'item'; day: BuiltDay; item: PlanItem }
     | { mode: 'block'; block: BlockTemplate | null };
 </script>
@@ -14,10 +14,10 @@
   // the calendar to choose what you'll study in it (and start it), and making
   // or changing one of your reusable blocks.
   import StudyPicker from './StudyPicker.svelte';
-  import { completeItem, deleteBlock, placeItem, removeItem, reopenItem, saveBlock, updateItem } from '../lib/planner/actions';
-  import { changedItem, eventItem, SESSION_TYPES } from '../lib/planner/blocks';
+  import { completeItem, deleteBlock, endRepeat, placeItem, removeItem, reopenItem, saveBlock, saveRepeat, updateItem } from '../lib/planner/actions';
+  import { changedItem, EVERY_DAY, eventItem, repeatsOf, repeatTemplate, repeatText, SESSION_TYPES, WEEKDAYS_ONLY } from '../lib/planner/blocks';
   import { decksLink, hasPick, itemLink, itemText, skillsLink, type StudyNames } from '../lib/planner/labels';
-  import { clockMinutes, clockText, dayLabel } from '../lib/planner/dates';
+  import { addDays, clockMinutes, clockText, dayLabel, weekday } from '../lib/planner/dates';
   import type { PlannerData } from '../lib/planner/load';
   import { newId } from '../lib/db';
   import { rememberSession } from '../lib/planner/active';
@@ -50,20 +50,44 @@
   const assessments = $derived(new Map(data.assessments.map((x) => [x.id, x])));
   const text = $derived(item ? itemText(item, tasks, assessments, data.today, names) : null);
 
-  let title = $state(t.mode === 'block' ? (t.block?.name ?? '') : item?.kind === 'event' ? (item.title ?? '') : '');
+  let title = $state(t.mode === 'block' ? (t.block?.name ?? '') : t.mode === 'new' ? (t.title ?? '') : item?.kind === 'event' ? (item.title ?? '') : '');
   let date = $state(t.mode === 'new' ? t.date : t.mode === 'item' ? t.day.date : '');
   let start = $state(t.mode === 'new' ? t.start : (item?.start ?? ''));
   let minutes = $state(t.mode === 'block' ? (t.block?.minutes ?? 30) : t.mode === 'new' ? (t.minutes ?? 30) : (item?.minutes ?? 30));
   let study = $state<StudyPick>(structuredClone((t.mode === 'block' ? t.block?.study : item?.study) ?? {}));
   let session = $state<SessionType | undefined>(t.mode === 'block' ? t.block?.session : item?.session);
-  let subject = $state((t.mode === 'block' ? t.block?.subject : item?.kind === 'event' ? item.subjects?.[0] : '') ?? '');
+  let subject = $state((t.mode === 'block' ? t.block?.subject : t.mode === 'new' ? t.subject : item?.kind === 'event' ? item.subjects?.[0] : '') ?? '');
   let notes = $state((t.mode === 'block' ? t.block?.notes : item?.notes) ?? '');
   let asBlock = $state(false);
+
+  // Repeat: every weekday, every day, every week on this day, or days you pick.
+  type RepeatChoice = 'none' | 'weekdays' | 'daily' | 'weekly' | 'custom';
+  // svelte-ignore state_referenced_locally
+  const rule = item?.repeatId ? repeatsOf(data.availability).find((r) => r.id === item.repeatId) : undefined;
+  const sameDays = (a: number[], b: number[]) => [...a].sort().join() === [...b].sort().join();
+  function choiceOf(days: number[] | undefined, on: string): RepeatChoice {
+    if (!days) return 'none';
+    if (sameDays(days, WEEKDAYS_ONLY)) return 'weekdays';
+    if (sameDays(days, EVERY_DAY)) return 'daily';
+    if (on && days.length === 1 && days[0] === weekday(on)) return 'weekly';
+    return 'custom';
+  }
+  // svelte-ignore state_referenced_locally
+  let repeat = $state<RepeatChoice>(choiceOf(rule?.days, date));
+  // svelte-ignore state_referenced_locally
+  let customDays = $state<number[]>(rule?.days ? [...rule.days] : date ? [weekday(date)] : []);
+  /** Changing one day of a repeat: change every one, or just this day. */
+  let changeAll = $state(true);
+  const repeatDays = $derived(
+    repeat === 'weekdays' ? WEEKDAYS_ONLY : repeat === 'daily' ? EVERY_DAY : repeat === 'weekly' ? (date ? [weekday(date)] : []) : repeat === 'custom' ? customDays : [],
+  );
+  const canRepeat = $derived(t.mode === 'new' || (t.mode === 'item' && !!item && (item.kind === 'event' || item.kind === 'flashcards' || item.kind === 'problems')));
+  const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   let saving = $state(false);
   let error = $state('');
 
   const heading = $derived(
-    t.mode === 'new' ? 'Add an event' : t.mode === 'block' ? (t.block ? 'Change block' : 'New block') : (text?.title ?? 'Event'),
+    t.mode === 'new' ? (t.from ? `Plan study in ${t.from}` : 'Add an event') : t.mode === 'block' ? (t.block ? 'Change block' : 'New block') : (text?.title ?? 'Event'),
   );
   const done = item?.status === 'done';
   /** The subject to open the lists on: the item's own, if it has one. */
@@ -85,12 +109,17 @@
     if (t.mode === 'new') {
       if (!title.trim()) return fail('Give the event a name.');
       if (!date || date < data.today) return fail('Pick today or a later day.');
-      await placeItem(data.days, date, eventItem({ title, start: start || undefined, minutes, study, session, subject, notes }));
+      if (repeat !== 'none') {
+        if (!start) return fail('Give it a start time to repeat it.');
+        if (!repeatDays.length) return fail('Pick the days it repeats on.');
+        const { start: _s, ...made } = eventItem({ title, start, minutes, study, session, subject, notes });
+        await saveRepeat({ id: newId(), days: repeatDays, start, from: date, item: made });
+      } else await placeItem(data.days, date, eventItem({ title, start: start || undefined, minutes, study, session, subject, notes }));
       if (asBlock) await saveBlock(data.availability, { id: newId(), name: title, minutes, study, session, subject, notes });
       return true;
     }
     if (item && t.mode === 'item') {
-      await updateItem(t.day, item, {
+      const changes = {
         title: item.kind === 'event' ? title : undefined,
         minutes,
         start: start || undefined,
@@ -99,7 +128,24 @@
         subject: isEvent ? subject : undefined,
         notes,
         started,
-      });
+      };
+      const day = t.day.date;
+      if (rule && repeat === 'none') {
+        // Stops after this day; this one stays.
+        await endRepeat(rule.id, addDays(day, 1));
+      } else if (rule && changeAll) {
+        if (!start) return fail('A repeat needs a start time.');
+        if (!repeatDays.length) return fail('Pick the days it repeats on.');
+        await saveRepeat({ ...rule, days: repeatDays, start, item: repeatTemplate(changedItem(item, changes)) });
+      } else if (!rule && repeat !== 'none') {
+        if (!start) return fail('Give it a start time to repeat it.');
+        if (!repeatDays.length) return fail('Pick the days it repeats on.');
+        const id = newId();
+        await saveRepeat({ id, days: repeatDays, start, from: day, item: repeatTemplate(changedItem(item, changes)) });
+        await updateItem(t.day, item, { ...changes, repeatId: id });
+        return true;
+      }
+      await updateItem(t.day, item, changes);
     }
     return true;
   }
@@ -166,6 +212,8 @@
           <p class="muted small sub">
             {dayLabel(t.day.date, data.today)}{item?.start ? ` · ${clockText(clockMinutes(item.start))}` : ''}{text?.detail && !isEvent ? ` · ${text.detail}` : ''}
           </p>
+        {:else if t.mode === 'new' && t.from}
+          <p class="muted small sub">Pick what you'll do in it. It goes on your calendar over the class, and can repeat each week.</p>
         {:else if t.mode === 'block'}
           <p class="muted small sub">A block you can drag onto the calendar whenever you want this session.</p>
         {/if}
@@ -235,6 +283,43 @@
       {/if}
       <StudyPicker skills={data.practice.skills} decks={data.decks} value={study} onchange={(v) => (study = v)} {subjectHint} />
     </section>
+
+    {#if canRepeat}
+      <section class="repeat">
+        <label class="field">
+          Repeat
+          <select bind:value={repeat}>
+            <option value="none">{rule ? 'Stop repeating after this day' : "Doesn't repeat"}</option>
+            <option value="weekdays">Every weekday</option>
+            <option value="daily">Every day</option>
+            <option value="weekly">Every {date ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][weekday(date)] : 'week'}</option>
+            <option value="custom">Days I pick</option>
+          </select>
+        </label>
+        {#if repeat === 'custom'}
+          <div class="days" role="group" aria-label="Repeat on">
+            {#each [1, 2, 3, 4, 5, 6, 0] as d (d)}
+              <button
+                type="button"
+                class="day"
+                class:on={customDays.includes(d)}
+                aria-pressed={customDays.includes(d)}
+                aria-label={['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d]}
+                onclick={() => (customDays = customDays.includes(d) ? customDays.filter((x) => x !== d) : [...customDays, d])}>{DAY_LETTERS[d]}</button
+              >
+            {/each}
+          </div>
+        {/if}
+        {#if rule}
+          <p class="muted small">Repeats {repeatText(rule.days)} at {clockText(clockMinutes(rule.start))}.</p>
+          {#if repeat !== 'none'}
+            <label class="check small"><input type="checkbox" bind:checked={changeAll} /> Save changes to every repeat, not just this day</label>
+          {/if}
+        {:else if repeat !== 'none' && repeatDays.length}
+          <p class="muted small">Comes back {repeatText(repeatDays)}{start ? ` at ${clockText(clockMinutes(start))}` : ''}. Take one day off without stopping the rest.</p>
+        {/if}
+      </section>
+    {/if}
 
     {#if t.mode === 'new'}
       <label class="check">
@@ -389,5 +474,38 @@
   }
   .grow {
     flex: 1;
+  }
+  .repeat {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    align-items: end;
+  }
+  .repeat .field {
+    min-width: 220px;
+  }
+  .repeat p,
+  .repeat .check {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .days {
+    display: flex;
+    gap: 4px;
+  }
+  .day {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--muted);
+    font: 600 13px var(--font);
+    cursor: pointer;
+  }
+  .day.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--text);
   }
 </style>
