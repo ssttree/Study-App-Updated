@@ -1,6 +1,7 @@
 <script lang="ts">
   // Sessions whose time has gone without a tick: did you do it, or why not?
-  import { MISS_REASONS, type Missed } from '../lib/planner/missed';
+  import type { Missed } from '../lib/planner/missed';
+  import ReasonPicker from './ReasonPicker.svelte';
   import { dayLabel } from '../lib/planner/dates';
   import type { MissReason } from '../lib/types';
 
@@ -9,6 +10,7 @@
     today,
     title,
     busy = false,
+    past = [],
     onreason,
     ondid,
   }: {
@@ -16,7 +18,10 @@
     today: string;
     title: (m: Missed) => string;
     busy?: boolean;
-    onreason: (m: Missed, reason: MissReason) => void;
+    /** Your own reasons from before, to pick again. */
+    past?: MissReason[];
+    /** One or more reasons. */
+    onreason: (m: Missed, reasons: MissReason[]) => void;
     ondid: (m: Missed, el: Element) => void;
   } = $props();
 
@@ -34,14 +39,12 @@
           <span class="muted small">{dayLabel(m.date, today)}{m.item.start ? ` at ${m.item.start}` : ''}</span>
           <span class="small why">Why?</span>
         </span>
-        <span class="btns">
-          {#each MISS_REASONS as r (r.id)}
-            <button class="btn small reason {r.id}" disabled={busy} title={r.hint} onclick={() => onreason(m, r.id)}>{r.label}</button>
-          {/each}
-          {#if m.item.status !== 'skipped'}
-            <button class="btn small did" disabled={busy} onclick={(e) => ondid(m, e.currentTarget)}>I did it</button>
-          {/if}
-        </span>
+        {#if m.item.status !== 'skipped'}
+          <button class="btn small did" disabled={busy} onclick={(e) => ondid(m, e.currentTarget)}>I did it</button>
+        {/if}
+        <div class="pick">
+          <ReasonPicker {past} {busy} onsave={(rs) => onreason(m, rs)} />
+        </div>
       </div>
     {/each}
     {#if missed.length > SHOWN}
@@ -76,19 +79,8 @@
   .why {
     color: var(--warn);
   }
-  .btns {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .reason.busy {
-    border-color: #7cb7ff;
-  }
-  .reason.tired {
-    border-color: #c3a6ff;
-  }
-  .reason.lazy {
-    border-color: #f28b82;
+  .pick {
+    flex: 1 1 100%;
   }
   .did {
     border-color: var(--good);
