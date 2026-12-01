@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cleanReasons, markMissed, missedToAsk, missStats, pastReasons, reasonsOf, reasonsText } from '../src/lib/planner/missed';
-import { DB_NAME, getPlan, resetDbConnection, savePlans } from '../src/lib/db';
+import { cleanReasons, clearReasons, markMissed, resetMissed, missedToAsk, missStats, pastReasons, reasonsOf, reasonsText } from '../src/lib/planner/missed';
+import { DB_NAME, getAvailability, getPlan, resetDbConnection, savePlans } from '../src/lib/db';
 import type { DayPlan, PlanItem } from '../src/lib/types';
 
 function item(fields: Partial<PlanItem> = {}): PlanItem {
@@ -95,5 +95,46 @@ describe('saving a reason', () => {
     await markMissed(TODAY, 'a', ['Sick']);
     await markMissed(TODAY, 'a', []);
     expect((await getPlan(TODAY))!.items[0].status).toBe('todo');
+  });
+});
+
+describe('resetting missed reasons', () => {
+  beforeEach(async () => {
+    await resetDbConnection();
+    indexedDB.deleteDatabase(DB_NAME);
+  });
+
+  const days = (): DayPlan[] => [
+    { date: '2026-11-29', built: 0, items: [item({ id: 'a', status: 'skipped', missed: ['busy', 'Soccer ran late'] }), item({ id: 'b', status: 'done' })] },
+    { date: '2026-11-30', built: 0, items: [item({ id: 'c', status: 'skipped', missed: 'lazy' }), item({ id: 'd' })] },
+    { date: TODAY, built: 0, items: [item({ id: 'e', start: '06:00' }), item({ id: 'f', start: '18:00' })] },
+  ];
+
+  it('clears every reason, so the tally and typed suggestions start from zero', () => {
+    const { changed, sessions } = clearReasons(days());
+    expect(sessions).toBe(2);
+    expect(changed.map((p) => p.date)).toEqual(['2026-11-29', '2026-11-30']);
+    expect(missStats(changed).total).toBe(0);
+    expect(pastReasons(changed)).toEqual([]);
+    // Still skipped, not back to do.
+    expect(changed[0].items[0]).not.toHaveProperty('missed');
+    expect(changed[0].items[0].status).toBe('skipped');
+  });
+
+  it("doesn't ask again about anything over before the reset", () => {
+    const { changed } = clearReasons(days());
+    const plans = [...changed, days()[2]];
+    const reset = { date: TODAY, minutes: 7 * 60 };
+    // Later in the day, the 6 pm session has gone too: only it is asked about.
+    expect(missedToAsk(plans, TODAY, 19 * 60, undefined, reset).map((m) => m.item.id)).toEqual(['f']);
+    expect(missedToAsk(plans, TODAY, 19 * 60).map((m) => m.item.id)).toEqual(['a', 'c', 'd', 'e', 'f']);
+  });
+
+  it('saves the cleared days and the reset point', async () => {
+    await savePlans(days());
+    const n = await resetMissed(TODAY, 7 * 60);
+    expect(n).toBe(2);
+    expect(reasonsOf((await getPlan('2026-11-29'))!.items[0])).toEqual([]);
+    expect((await getAvailability()).missReset).toEqual({ date: TODAY, minutes: 7 * 60 });
   });
 });
