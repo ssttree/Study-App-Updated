@@ -1,7 +1,7 @@
 // Study sessions you missed, and why: busy, lazy or tired. The planner asks
 // about each one once its time has gone, and keeps a tally of the answers.
 
-import { getPlan, savePlans } from '../db';
+import { getAvailability, getPlan, listPlans, saveAvailability, savePlans } from '../db';
 import type { BuiltInMissReason, DayPlan, MissReason, PlanItem } from '../types';
 import { addDays } from './dates';
 import { isSession } from './sessions';
@@ -73,17 +73,29 @@ function clockMinutes(hhmm: string): number {
   return h * 60 + m;
 }
 
+export type MissReset = { date: string; minutes: number };
+
+/** True when a session had already ended at the last reset, so it's left alone. */
+function beforeReset(date: string, it: PlanItem, reset?: MissReset | null): boolean {
+  if (!reset) return false;
+  if (date !== reset.date) return date < reset.date;
+  // A session with no time on a reset day counts as before it.
+  return !it.start || clockMinutes(it.start) + it.minutes <= reset.minutes;
+}
+
 /**
  * Sessions to ask about: on the calendar in the last week, with their time
  * gone and not ticked off, or skipped without a reason yet. Oldest first.
+ * Nothing that ended before the last reset is asked about.
  */
-export function missedToAsk(plans: Iterable<DayPlan>, today: string, nowMinutes: number, days = ASK_DAYS): Missed[] {
+export function missedToAsk(plans: Iterable<DayPlan>, today: string, nowMinutes: number, days = ASK_DAYS, reset?: MissReset | null): Missed[] {
   const from = addDays(today, -days);
   const out: Missed[] = [];
   for (const plan of plans) {
     if (plan.date < from || plan.date > today) continue;
     for (const it of plan.items) {
       if (!isSession(it) || reasonsOf(it).length) continue;
+      if (beforeReset(plan.date, it, reset)) continue;
       if (it.status === 'skipped') {
         out.push({ date: plan.date, item: it });
         continue;
@@ -110,6 +122,37 @@ export async function markMissed(date: string, itemId: string, reason: MissReaso
     return { ...it, status: 'skipped' as const, missed: reasons };
   });
   await savePlans([{ ...plan, items }]);
+}
+
+/** Takes every missed reason off every day, in place. Returns the days that changed and how many sessions had reasons. */
+export function clearReasons(plans: Iterable<DayPlan>): { changed: DayPlan[]; sessions: number } {
+  const changed: DayPlan[] = [];
+  let sessions = 0;
+  for (const plan of plans) {
+    let hit = false;
+    const items = plan.items.map((it) => {
+      if (it.missed === undefined) return it;
+      hit = true;
+      if (reasonsOf(it).length) sessions += 1;
+      const { missed: _gone, ...rest } = it;
+      return rest;
+    });
+    if (hit) changed.push({ ...plan, items });
+  }
+  return { changed, sessions };
+}
+
+/**
+ * Starts the missed tally over: every reason (and so every one you typed
+ * yourself) is cleared. Those sessions stay skipped, and the planner won't
+ * ask about them, or anything else already over, again. Syncs like any edit.
+ */
+export async function resetMissed(today: string, nowMinutes: number): Promise<number> {
+  const { changed, sessions } = clearReasons(await listPlans());
+  if (changed.length) await savePlans(changed);
+  const availability = await getAvailability();
+  await saveAvailability({ ...availability, missReset: { date: today, minutes: nowMinutes } });
+  return sessions;
 }
 
 export interface MissStats {

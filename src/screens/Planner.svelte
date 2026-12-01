@@ -40,7 +40,7 @@
   import { waitingForTick, weekSessions } from '../lib/planner/sessions';
   import { celebrate } from '../lib/celebrate';
   import { rememberSession } from '../lib/planner/active';
-  import { markMissed, missedToAsk, pastReasons, reasonsOf, reasonsText, type Missed } from '../lib/planner/missed';
+  import { markMissed, missedToAsk, pastReasons, reasonsOf, reasonsText, resetMissed, type Missed } from '../lib/planner/missed';
   import MissedAsk from '../components/MissedAsk.svelte';
   import MissStats from '../components/MissStats.svelte';
   import type { MissReason } from '../lib/types';
@@ -181,7 +181,18 @@
     for (const d of data.days) if (m.has(d.date) || d.date === data.today) m.set(d.date, d.plan);
     return [...m.values()];
   });
-  const missed = $derived(data ? missedToAsk(allPlans, data.today, minutesOfDay(data.now)) : []);
+  const missed = $derived(data ? missedToAsk(allPlans, data.today, minutesOfDay(data.now), undefined, data.input.availability.missReset) : []);
+  /** Clears every missed reason so the tally starts from zero. */
+  async function resetMisses() {
+    if (!data) return;
+    const ok = confirm(
+      'Reset missed sessions? Every reason you gave (and the reasons you typed yourself) is cleared, so the counts start from zero. ' +
+        'Those sessions stay marked as missed and you won\'t be asked about them again. This cannot be undone.',
+    );
+    if (!ok) return;
+    const now = Date.now();
+    await act(() => resetMissed(data!.today, minutesOfDay(now)));
+  }
   const missTitle = (date: string, itemId: string) => {
     const it = allPlans.find((p) => p.date === date)?.items.find((x) => x.id === itemId);
     return it && data ? itemText(it, tasks, assessments, data.today, names).title : 'A session';
@@ -958,7 +969,7 @@
         </label>
         {/if}
 
-        <MissStats plans={allPlans} today={data.today} title={missTitle} onchanged={reload} />
+        <MissStats plans={allPlans} today={data.today} title={missTitle} onchanged={reload} onreset={resetMisses} resetOn={data.input.availability.missReset?.date} />
 
         <nav class="links">
           <a class="link" href={href('planner', 'homework')}>

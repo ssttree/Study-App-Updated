@@ -10,6 +10,8 @@
     today,
     title,
     onchanged,
+    onreset,
+    resetOn,
   }: {
     plans: DayPlan[];
     today: string;
@@ -17,7 +19,13 @@
     title: (date: string, itemId: string) => string;
     /** A reason was changed or taken back. */
     onchanged?: () => void;
+    /** Clears every reason so the tally starts from zero (asks first). */
+    onreset?: () => void;
+    /** The date the reasons were last reset, if ever. */
+    resetOn?: string;
   } = $props();
+  /** Any reason saved at all, whatever the time range shown. */
+  const anyReasons = $derived(plans.some((p) => p.items.some((it) => reasonsOf(it).length > 0)));
 
   const RANGES = [
     { id: '4w', label: '4 weeks', days: 28 },
@@ -65,6 +73,7 @@
       Nothing missed {range === 'all' ? 'yet' : 'in this time'}. When a session's time goes by without a tick, the planner
       asks why: busy, tired, lazy or your own reason.
     </p>
+    {#if resetOn && !anyReasons}<p class="muted small">Reasons reset: {dayLabel(resetOn, today)}.</p>{/if}
   {:else}
     <p class="lead">
       {#if stats.top}
@@ -106,6 +115,9 @@
     {#if stats.recent.length > 4}
       <button class="link small" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer' : `Show all ${stats.recent.length}`}</button>
     {/if}
+  {/if}
+  {#if onreset && anyReasons}
+    <button class="link small reset" onclick={onreset}>Reset reasons and start fresh</button>
   {/if}
 </section>
 
@@ -208,6 +220,9 @@
     padding: 8px 10px;
     border-radius: 10px;
     background: color-mix(in srgb, var(--warn) 7%, transparent);
+  }
+  .reset {
+    color: var(--muted, #999);
   }
   .grow {
     flex: 1;

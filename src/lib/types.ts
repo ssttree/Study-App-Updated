@@ -388,6 +388,11 @@ export interface Availability {
   blocks?: BlockTemplate[];
   /** Calendar items that repeat, like flashcards every weekday at 8. */
   repeats?: RepeatRule[];
+  /**
+   * When missed reasons were last reset (a date key and minutes past midnight).
+   * Sessions that ended before then are never asked about.
+   */
+  missReset?: { date: string; minutes: number };
 }
 
 /** A calendar item that comes back on set days of the week, at the same time. */
