@@ -21,6 +21,8 @@ import {
   listReviewLogs,
   recordReview,
   resetDbConnection,
+  getAvailability,
+  saveAvailability,
   saveCard,
   saveDeck,
   saveImage,
@@ -160,6 +162,26 @@ describe('syncing two devices', () => {
     await use('laptop');
     await syncData('secret');
     expect((await getCard('c1'))?.back).toBe('later edit');
+  });
+
+  it('keeps a missed reasons reset when the other device changed the planner settings too', async () => {
+    const reset = { date: '2026-12-02', minutes: 20 * 60 };
+    await use('laptop');
+    await saveAvailability({ ...(await getAvailability()), missReset: reset });
+    await use('zen-space-2');
+    await saveAvailability({ ...(await getAvailability()), earliest: '07:00' });
+
+    // The other device's copy (with no reset) reaches the laptop first and wins.
+    await syncData('secret');
+    await use('laptop');
+    await syncData('secret');
+    expect((await getAvailability()).missReset).toEqual(reset);
+    expect((await getAvailability()).earliest).toBe('07:00');
+    // And the laptop sends the reset back out.
+    await syncData('secret');
+    await use('zen-space-2');
+    await syncData('secret');
+    expect((await getAvailability()).missReset).toEqual(reset);
   });
 
   it('never syncs the app key or this device’s own sync state', async () => {

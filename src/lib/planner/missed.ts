@@ -5,6 +5,9 @@ import { getAvailability, getPlan, listPlans, saveAvailability, savePlans } from
 import type { BuiltInMissReason, DayPlan, MissReason, PlanItem } from '../types';
 import { addDays } from './dates';
 import { isSession } from './sessions';
+import type { MissReset } from './missreset';
+
+export type { MissReset };
 
 export const MISS_REASONS: { id: BuiltInMissReason; label: string; hint: string }[] = [
   { id: 'busy', label: 'Busy', hint: 'Something else took the time' },
@@ -73,7 +76,6 @@ function clockMinutes(hhmm: string): number {
   return h * 60 + m;
 }
 
-export type MissReset = { date: string; minutes: number };
 
 /** True when a session had already ended at the last reset, so it's left alone. */
 function beforeReset(date: string, it: PlanItem, reset?: MissReset | null): boolean {
