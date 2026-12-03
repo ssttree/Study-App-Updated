@@ -8,6 +8,7 @@ import {
   listMarks,
   listPlans,
   listReviewLogs,
+  listTasks,
   listWeeklyReviews,
 } from '../db';
 import { loadPractice } from '../practice/load';
@@ -19,7 +20,7 @@ import { stateFor } from '../scheduler';
 import { directionsOf } from '../queue';
 import { daysUntil, kindOf } from '../planner/assessments';
 import { keyToTime, todayKey } from '../planner/dates';
-import type { Attempt, Card, DayPlan, Deck, Mark, Problem, ReviewLog, Settings, Skill, TestPlan, WeeklyReview } from '../types';
+import type { Attempt, Card, DayPlan, Deck, Mark, Problem, ReviewLog, Settings, Skill, Task, TestPlan, WeeklyReview } from '../types';
 import { activities, type Activity } from './activity';
 import {
   buildUnits,
@@ -53,6 +54,7 @@ export interface ProgressData {
   problems: Problem[];
   attempts: Attempt[];
   assessments: TestPlan[];
+  tasks: Task[];
   dayPlans: DayPlan[];
   marks: Mark[];
   reviews: WeeklyReview[];
@@ -65,7 +67,7 @@ export interface ProgressData {
 
 export async function loadProgress(now = Date.now()): Promise<ProgressData> {
   const settings = await getSettings();
-  const [decks, cards, logs, practice, dayPlans, marks, reviews] = await Promise.all([
+  const [decks, cards, logs, practice, dayPlans, marks, reviews, tasks] = await Promise.all([
     listDecks(),
     listCards(),
     listReviewLogs(),
@@ -73,6 +75,7 @@ export async function loadProgress(now = Date.now()): Promise<ProgressData> {
     listPlans(),
     listMarks(),
     listWeeklyReviews(),
+    listTasks(),
   ]);
   const units = buildUnits({
     decks,
@@ -95,6 +98,7 @@ export async function loadProgress(now = Date.now()): Promise<ProgressData> {
     problems: practice.problems,
     attempts: practice.attempts,
     assessments: practice.plans,
+    tasks,
     dayPlans,
     marks,
     reviews,

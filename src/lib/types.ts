@@ -103,6 +103,8 @@ export interface Settings {
    * the Advanced ones the textbook mixes in. Missing means both.
    */
   courseChoice?: CourseChoice;
+  /** Study you aim for each week, in minutes, by subject. */
+  weeklyGoals?: Record<string, number>;
   /** Pairs of questions you said are not the same ("idA|idB"), so Find duplicates stops showing them. */
   notDuplicates?: string[];
   lastBackupAt?: number;
@@ -477,6 +479,12 @@ export interface PlanItem {
   repeatId?: string;
   /** Missed (status skipped): why. A list since you can pick several; older items hold one. */
   missed?: MissReason | MissReason[];
+  /** Minutes really spent, measured from flashcard and question times or typed in. */
+  actualMinutes?: number;
+  /** Study logged afterwards that wasn't on the plan ("Log study time"). */
+  extra?: true;
+  /** For logged study: a type other than Apply or Practice. */
+  loggedType?: 'flashcards' | 'homework' | 'prep' | 'other';
 }
 
 export interface DayPlan {

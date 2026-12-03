@@ -72,7 +72,7 @@ describe('sessions done this week', () => {
 
   it('counts done sessions Monday to Sunday, not plain events or skipped ones', () => {
     const w = weekSessions(TODAY, (d) => plans.get(d));
-    expect(w).toEqual({ done: 3, planned: 4, apply: 1, practice: 1 });
+    expect(w).toEqual({ done: 3, planned: 4, apply: 1, practice: 1, flashcards: 0 });
   });
 
   it('treats an event with nothing to study and no type as not a session', () => {

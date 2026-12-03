@@ -2,7 +2,7 @@
 // it here, and finishing the flashcards or practice it opened ticks it off,
 // so you don't have to go back and tick it yourself.
 
-import { getPlan, listTasks } from '../db';
+import { getPlan, listAttempts, listTasks, logsSince } from '../db';
 import type { DayPlan, PlanItem } from '../types';
 import { addDays } from './dates';
 import { mondayOf, weekSessions } from './sessions';
@@ -72,12 +72,25 @@ export async function finishSession(kind: SessionKind, now = Date.now()): Promis
     /* ignore */
   }
   const day: BuiltDay = { date: a.date, plan, windows: [], free: {}, warnings: [] };
-  await completeItem(day, item, await listTasks(), now);
+  const actual = await measuredMinutes(a.at, now);
+  await completeItem(day, item, await listTasks(), now, actual || undefined);
   const monday = mondayOf(a.date);
   const plans = new Map<string, DayPlan | undefined>();
   for (let i = 0; i < 7; i++) {
     const d = addDays(monday, i);
     plans.set(d, await getPlan(d));
   }
-  return { item: { ...item, status: 'done' }, weekDone: weekSessions(a.date, (d) => plans.get(d)).done };
+  return { item: { ...item, status: 'done', ...(actual ? { actualMinutes: actual } : {}) }, weekDone: weekSessions(a.date, (d) => plans.get(d)).done };
+}
+
+/**
+ * Minutes really spent from `from` to `to`: the time on each flashcard review
+ * and each practice question in between.
+ */
+export async function measuredMinutes(from: number, to: number): Promise<number> {
+  const [logs, attempts] = await Promise.all([logsSince(from), listAttempts(from)]);
+  let ms = 0;
+  for (const l of logs) if (l.reviewedAt >= from && l.reviewedAt <= to) ms += Math.max(0, Math.min(l.durationMs, 10 * 60_000));
+  for (const t of attempts) if (t.at >= from && t.at <= to) ms += Math.max(0, t.seconds) * 1000;
+  return Math.round(ms / 60_000);
 }

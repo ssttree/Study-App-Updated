@@ -45,11 +45,16 @@ export function trayFor(input: TrayInput): TrayEntry[] {
   const upcoming = input.plans.filter((p) => p.date >= input.today);
   const onDay = input.plans.find((p) => p.date === input.date)?.items ?? [];
 
-  // Flashcards, once a day.
+  // Flashcards: always here, so you can put as many rounds on a day as you like.
   const flash = input.flashMinutes(input.date);
-  if (flash > 0 && !onDay.some((it) => it.kind === 'flashcards' && it.status !== 'skipped')) {
-    out.push({ key: 'flashcards', kind: 'flashcards', title: 'Flashcards', detail: 'Everything due, new cards mixed in', minutes: Math.max(10, Math.min(flash, 45)) });
-  }
+  const rounds = onDay.filter((it) => it.kind === 'flashcards' && it.status !== 'skipped').length;
+  out.push({
+    key: 'flashcards',
+    kind: 'flashcards',
+    title: 'Flashcards',
+    detail: rounds ? `Another round (${rounds} on this day already)` : flash > 0 ? 'Everything due, new cards mixed in' : 'Nothing due yet: new cards or a reread',
+    minutes: rounds || flash <= 0 ? 20 : Math.max(10, Math.min(flash, 45)),
+  });
 
   // Homework with time not yet on the calendar.
   const placed = new Map<string, number>();

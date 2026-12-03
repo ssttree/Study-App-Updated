@@ -130,7 +130,8 @@ describe('the to do tray', () => {
       { date: MON, built: 0, items: [item({ kind: 'flashcards', start: '16:00' }), item({ id: 'h', taskId: 't1', minutes: 60, start: '17:00' })] },
     ];
     const t = trayFor({ ...base, plans });
-    expect(t.find((e) => e.key === 'flashcards')).toBeUndefined();
+    // Flashcards stay, so another round can go on the same day.
+    expect(t.find((e) => e.key === 'flashcards')?.detail).toContain('Another round');
     expect(t.find((e) => e.key === 'task:t1')).toMatchObject({ minutes: 30 });
     const all = trayFor({ ...base, plans: [{ date: MON, built: 0, items: [item({ taskId: 't1', minutes: 90, start: '17:00' })] }] });
     expect(all.find((e) => e.key === 'task:t1')).toBeUndefined();
