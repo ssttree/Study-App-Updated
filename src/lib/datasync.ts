@@ -14,6 +14,8 @@
 
 import { db } from './db';
 import { api } from './sync';
+import { laterReset, type MissReset } from './planner/missreset';
+import type { Availability } from './types';
 
 /** Stores that sync, besides a few meta entries. */
 export const SYNCED_STORES = [
@@ -159,19 +161,40 @@ async function applyChanges(changes: Change[], local: Map<string, Local>, pendin
     const id = recordId(c.store, c.key);
     const hash = c.deleted ? undefined : fingerprint(c.store, c.value);
     const os = tx.objectStore(c.store);
+    let value = c.value;
+    // A missed reasons reset is never undone by the other device's copy of the
+    // planner settings, whichever copy wins: both keep the later reset.
+    let reset: MissReset | undefined;
+    if (c.store === 'meta' && c.key === 'availability' && value) {
+      const mine = (await os.get('availability')) as Availability | undefined;
+      reset = laterReset(mine?.missReset, (value as Availability).missReset);
+      if (reset) value = { ...(value as Availability), missReset: reset };
+    }
+    /** Keeps this device's copy, with the later reset (it goes up next sync). */
+    const keepMine = async () => {
+      if (!reset) return;
+      const mine = (await os.get('availability')) as Availability | undefined;
+      if (mine && mine.missReset !== reset) await os.put({ ...mine, missReset: reset } as never, 'availability');
+    };
     if (pending.has(id)) {
-      if (!remoteWins(local.get(id)?.value, c)) continue;
+      if (!remoteWins(local.get(id)?.value, c)) {
+        await keepMine();
+        continue;
+      }
       pending.delete(id);
     } else {
       if (state.base[id] === hash && local.get(id)?.hash === hash) continue;
       // Changed here since the snapshot (say, a review just now): keep it, it goes up next time.
       if (!KEY_ONLY.has(c.store)) {
         const now = await os.get(c.key);
-        if ((now === undefined ? undefined : fingerprint(c.store, now)) !== local.get(id)?.hash) continue;
+        if ((now === undefined ? undefined : fingerprint(c.store, now)) !== local.get(id)?.hash) {
+          await keepMine();
+          continue;
+        }
       }
     }
     if (c.deleted) await os.delete(c.key);
-    else if (c.store === 'meta') await os.put(c.value as never, c.key);
+    else if (c.store === 'meta') await os.put(value as never, c.key);
     else await os.put(c.value as never);
     if (hash === undefined) {
       delete state.base[id];
