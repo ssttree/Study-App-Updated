@@ -16,7 +16,7 @@ export function mondayOf(key: string): string {
  */
 export function isSession(it: PlanItem): boolean {
   if (it.kind !== 'event') return true;
-  return hasPick(it.study) || !!it.session;
+  return hasPick(it.study) || !!it.session || !!it.extra;
 }
 
 export interface WeekSessions {
@@ -25,6 +25,7 @@ export interface WeekSessions {
   planned: number;
   apply: number;
   practice: number;
+  flashcards: number;
 }
 
 /**
@@ -36,7 +37,7 @@ export function weekSessions(
   planFor: (date: string) => DayPlan | undefined,
   isDone: (it: PlanItem, date: string) => boolean = (it) => it.status === 'done',
 ): WeekSessions {
-  const out: WeekSessions = { done: 0, planned: 0, apply: 0, practice: 0 };
+  const out: WeekSessions = { done: 0, planned: 0, apply: 0, practice: 0, flashcards: 0 };
   const start = mondayOf(today);
   for (let i = 0; i < 7; i++) {
     const date = addDays(start, i);
@@ -45,8 +46,10 @@ export function weekSessions(
       out.planned += 1;
       if (!isDone(it, date)) continue;
       out.done += 1;
-      if (it.session === 'apply') out.apply += 1;
-      if (it.session === 'practice') out.practice += 1;
+      const cards = it.kind === 'flashcards' || (!!it.study?.deckIds?.length && !it.study?.skillIds?.length);
+      if (cards) out.flashcards += 1;
+      else if (it.session === 'apply') out.apply += 1;
+      else if (it.session === 'practice') out.practice += 1;
     }
   }
   return out;

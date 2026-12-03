@@ -1,7 +1,7 @@
 // Changes you make to a plan or a task. Each one saves straight away and the
 // screen reloads, which rebuilds everything you haven't touched.
 
-import { getAvailability, newId, saveAvailability, saveTask, savePlans } from '../db';
+import { getAvailability, getPlan, newId, saveAvailability, saveTask, savePlans } from '../db';
 import type { Availability, BlockTemplate, DayPlan, PlanItem, RepeatRule, Task } from '../types';
 import { changedItem, exceptRepeat, stopRepeat, withBlock, withoutBlock, withRepeat, type ItemChanges } from './blocks';
 import { CALENDAR_WINDOW, remaining, type BuiltDay } from './build';
@@ -30,8 +30,10 @@ function withItem(plan: DayPlan, id: string, change: (it: PlanItem) => PlanItem)
 }
 
 /** Ticks an item off. Homework time counts towards its task, which is done once nothing is left. */
-export async function completeItem(day: BuiltDay, item: PlanItem, tasks: Task[], now = Date.now()): Promise<void> {
-  await savePlans([withItem(day.plan, item.id, (it) => ({ ...it, status: 'done', missed: undefined }))]);
+export async function completeItem(day: BuiltDay, item: PlanItem, tasks: Task[], now = Date.now(), actualMinutes?: number): Promise<void> {
+  await savePlans([
+    withItem(day.plan, item.id, (it) => ({ ...it, status: 'done', missed: undefined, ...(actualMinutes ? { actualMinutes: Math.round(actualMinutes) } : {}) })),
+  ]);
   const task = item.taskId ? tasks.find((t) => t.id === item.taskId) : undefined;
   if (task && task.status === 'open') {
     const spent = task.spent + item.minutes;
@@ -48,6 +50,14 @@ export async function reopenItem(day: BuiltDay, item: PlanItem, tasks: Task[]): 
     const spent = Math.max(0, task.spent - item.minutes);
     await saveTask({ ...task, spent, status: 'open', finished: undefined });
   }
+}
+
+/** Sets (or with 0, clears) the minutes really spent on an item. */
+export async function setActual(date: string, itemId: string, minutes: number): Promise<void> {
+  const plan = await getPlan(date);
+  if (!plan) return;
+  const m = Math.round(minutes);
+  await savePlans([withItem(plan, itemId, (it) => ({ ...it, actualMinutes: m > 0 ? Math.min(m, 720) : undefined }))]);
 }
 
 export async function skipItem(day: BuiltDay, item: PlanItem): Promise<void> {

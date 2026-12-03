@@ -25,7 +25,7 @@
     <div>
       <strong>Ticked off on your planner: {title}</strong>
       <span class="muted small">
-        {ticked.weekDone} {ticked.weekDone === 1 ? 'session' : 'sessions'} done this week. <a href={href('planner')}>Planner</a>
+        {#if ticked.item.actualMinutes}{ticked.item.actualMinutes} min of real study. {/if}{ticked.weekDone} {ticked.weekDone === 1 ? 'session' : 'sessions'} done this week. <a href={href('planner')}>Planner</a>
       </span>
     </div>
   </div>

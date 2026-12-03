@@ -14,7 +14,7 @@
   // the calendar to choose what you'll study in it (and start it), and making
   // or changing one of your reusable blocks.
   import StudyPicker from './StudyPicker.svelte';
-  import { completeItem, deleteBlock, endRepeat, placeItem, removeItem, reopenItem, saveBlock, saveRepeat, updateItem } from '../lib/planner/actions';
+  import { completeItem, setActual, deleteBlock, endRepeat, placeItem, removeItem, reopenItem, saveBlock, saveRepeat, updateItem } from '../lib/planner/actions';
   import { changedItem, EVERY_DAY, eventItem, repeatsOf, repeatTemplate, repeatText, SESSION_TYPES, WEEKDAYS_ONLY } from '../lib/planner/blocks';
   import { decksLink, hasPick, itemLink, itemText, skillsLink, type StudyNames } from '../lib/planner/labels';
   import { addDays, clockMinutes, clockText, dayLabel, weekday } from '../lib/planner/dates';
@@ -64,6 +64,12 @@
   let session = $state<SessionType | undefined>(t.mode === 'block' ? t.block?.session : item?.session);
   let subject = $state((t.mode === 'block' ? t.block?.subject : t.mode === 'new' ? t.subject : item?.kind === 'event' ? item.subjects?.[0] : '') ?? '');
   let notes = $state((t.mode === 'block' ? t.block?.notes : item?.notes) ?? '');
+  let actual = $state<number | ''>(item?.actualMinutes ?? '');
+  async function saveActual() {
+    if (t.mode !== 'item' || !item || item.status !== 'done') return;
+    await setActual(t.day.date, item.id, Number(actual) || 0);
+    await onchanged();
+  }
   let asBlock = $state(false);
 
   // Repeat: every weekday, every day, every week on this day, or days you pick.
@@ -160,7 +166,7 @@
     if (t.mode !== 'item') return;
     const changed = changedItem(it, { title: it.kind === 'event' ? title : undefined, minutes, start: start || undefined, study, session, subject: isEvent ? subject : undefined, notes });
     const day = { ...t.day, plan: { ...t.day.plan, items: t.day.plan.items.map((x) => (x.id === it.id ? changed : x)) } };
-    await completeItem(day, changed, data.tasks);
+    await completeItem(day, changed, data.tasks, undefined, Number(actual) || undefined);
   }
   function fail(message: string): false {
     error = message;
@@ -336,6 +342,14 @@
 
     {#if error}<p class="warn small">{error}</p>{/if}
 
+    {#if t.mode === 'item' && item && item.status !== 'skipped' && t.day.date <= data.today && isSession(item)}
+      <label class="actual-row">
+        <span class="small">Time really spent</span>
+        <input type="number" min="0" max="720" step="5" bind:value={actual} onchange={saveActual} placeholder={String(item.minutes)} />
+        <span class="small muted">min{item.status === 'done' ? '' : ', saved when you press Done'}. Leave empty to count the {item.minutes} min planned.</span>
+      </label>
+    {/if}
+
     {#if t.mode === 'item' && item && item.status !== 'done' && t.day.date <= data.today && isSession(item)}
       <div class="missed-row">
         <span class="small">{reasonsOf(item).length ? `Missed: ${reasonsText(item)}.` : 'Missed it?'} Why (pick any):</span>
@@ -373,6 +387,15 @@
 </dialog>
 
 <style>
+  .actual-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+  }
+  .actual-row input {
+    width: 80px;
+  }
   .missed-row {
     display: flex;
     flex-direction: column;

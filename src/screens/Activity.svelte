@@ -4,6 +4,8 @@
   import { shortSubject } from '../lib/practice/load';
   import { plural } from '../lib/load';
   import ProgressTabs from '../components/ProgressTabs.svelte';
+  import SessionStats from '../components/SessionStats.svelte';
+  import type { SubjectLookup } from '../lib/planner/studytime';
 
   let data = $state.raw<ProgressData | null>(null);
   loadProgress().then((d) => (data = d));
@@ -38,6 +40,16 @@
   const subjects = $derived(data && current ? bySubject(data.activity, current.start, current.end) : []);
   const planned = $derived(data && current ? plannedMinutes(data.dayPlans, current.start, data.today) : null);
   let hover = $state<number | null>(null);
+
+  const find = $derived.by((): SubjectLookup | null => {
+    if (!data) return null;
+    const m = <T extends { id: string; subject?: string }>(list: T[]) => new Map(list.map((x) => [x.id, x.subject]));
+    const tasks = m(data.tasks);
+    const skills = m(data.skills);
+    const decks = m(data.decks);
+    const tests = m(data.assessments);
+    return { task: (id) => tasks.get(id), skill: (id) => skills.get(id), deck: (id) => decks.get(id), assessment: (id) => tests.get(id) };
+  });
 
   const H = 160;
   function delta(now: number, before: number): string {
@@ -118,6 +130,20 @@
         {/if}
       </div>
     </section>
+
+    {#if find}
+      <SessionStats
+        plans={data.dayPlans}
+        {find}
+        start={current.start}
+        end={current.end}
+        label="this {period}"
+        today={data.today}
+        assessments={data.assessments}
+        goals={data.settings.weeklyGoals ?? {}}
+        onchanged={() => loadProgress().then((d) => (data = d))}
+      />
+    {/if}
 
     <section>
       <h2>This {period} by subject</h2>

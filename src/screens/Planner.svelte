@@ -43,6 +43,10 @@
   import { markMissed, missedToAsk, pastReasons, reasonsOf, reasonsText, resetMissed, type Missed } from '../lib/planner/missed';
   import MissedAsk from '../components/MissedAsk.svelte';
   import MissStats from '../components/MissStats.svelte';
+  import { NO_SUBJECT_COLOUR, STUDY_TYPES, SUBJECT_COLOUR, TYPE_COLOUR, itemSubject, streak, studyType, type SubjectLookup } from '../lib/planner/studytime';
+  import WeeklyGoals from '../components/WeeklyGoals.svelte';
+  import LogStudyDialog from '../components/LogStudyDialog.svelte';
+  import { shortSubject as shortSubj } from '../lib/practice/load';
   import type { MissReason } from '../lib/types';
 
   /** A date key: show that day in full instead of today. */
@@ -170,6 +174,45 @@
   }
   const waiting = $derived(today ? waitingForTick(today.plan) : []);
 
+  // Colour on the calendar: by session type (Apply, Practice, Flashcards...) or by subject.
+  let colourBy = $state<'type' | 'subject'>('type');
+  try {
+    if (localStorage.getItem('planner-colour') === 'subject') colourBy = 'subject';
+  } catch {
+    // Storage can be blocked; by type is fine.
+  }
+  function pickColour(c: 'type' | 'subject') {
+    colourBy = c;
+    try {
+      localStorage.setItem('planner-colour', c);
+    } catch {
+      // Not remembered, which is fine.
+    }
+  }
+  const find = $derived.by((): SubjectLookup => {
+    const m = <T extends { id: string; subject?: string }>(list: T[]) => new Map(list.map((x) => [x.id, x.subject]));
+    const t = m(data?.tasks ?? []);
+    const sk = m(data?.practice.skills ?? []);
+    const dk = m(data?.decks ?? []);
+    const as = m(data?.assessments ?? []);
+    return { task: (id) => t.get(id), skill: (id) => sk.get(id), deck: (id) => dk.get(id), assessment: (id) => as.get(id) };
+  });
+  /** A plan item's colour: plain events (like the dentist) stay grey. */
+  function colourOf(item: PlanItem): string {
+    if (item.kind === 'event' && !hasPick(item.study) && !item.session && !item.subjects?.length) return itemColour(item);
+    if (colourBy === 'subject') {
+      const s = itemSubject(item, find);
+      return s ? (SUBJECT_COLOUR[s] ?? NO_SUBJECT_COLOUR) : NO_SUBJECT_COLOUR;
+    }
+    return TYPE_COLOUR[studyType(item)];
+  }
+  let logging = $state(false);
+  const legend = $derived(
+    colourBy === 'type'
+      ? STUDY_TYPES.filter((x) => x.id !== 'other').map((x) => ({ label: x.label, colour: x.colour }))
+      : Object.entries(SUBJECT_COLOUR).map(([s, c]) => ({ label: shortSubj(s), colour: c })),
+  );
+
   const minutesOfDay = (ts: number) => {
     const d = new Date(ts);
     return d.getHours() * 60 + d.getMinutes();
@@ -181,6 +224,7 @@
     for (const d of data.days) if (m.has(d.date) || d.date === data.today) m.set(d.date, d.plan);
     return [...m.values()];
   });
+  const run = $derived(data ? streak(allPlans, data.today) : null);
   const missed = $derived(data ? missedToAsk(allPlans, data.today, minutesOfDay(data.now), undefined, data.input.availability.missReset) : []);
   /** Clears every missed reason so the tally starts from zero. */
   async function resetMisses() {
@@ -797,7 +841,7 @@
         <div class="count-text">
           <strong>{week.done === 1 ? 'session' : 'sessions'} done this week</strong>
           <span class="muted small">
-            {#if week.planned > week.done}{week.planned - week.done} more on the plan{:else if week.planned > 0}Everything planned is done{:else}Nothing planned yet{/if}{#if week.apply || week.practice}&nbsp;· {week.apply} Apply · {week.practice} Practice{/if}
+            {#if week.planned > week.done}{week.planned - week.done} more on the plan{:else if week.planned > 0}Everything planned is done{:else}Nothing planned yet{/if}{#if week.apply || week.practice || week.flashcards}&nbsp;· {week.practice} Practice · {week.apply} Apply · {week.flashcards} Flashcards{/if}{#if run && run.current}&nbsp;· <strong class="streak">{run.current} day streak</strong>{run.doneToday ? '' : ', do one today to keep it'}{/if}
           </span>
           {#if week.planned > 0}
             <div class="count-bar" role="progressbar" aria-label="Sessions done this week" aria-valuemin={0} aria-valuemax={week.planned} aria-valuenow={week.done}>
@@ -831,6 +875,18 @@
             </div>
           {/if}
           <button class="btn small add-event" onclick={() => newEvent()} disabled={busy} title="Or click an empty time on the calendar">+ Add event</button>
+          <button class="btn small" onclick={() => (logging = true)} title="Study you did that wasn't on the planner">+ Log study time</button>
+        </div>
+
+        <div class="colour-bar small">
+          <span class="muted">Colour by</span>
+          <div class="seg mini-seg" role="group" aria-label="Colour by">
+            <button class:on={colourBy === 'type'} aria-pressed={colourBy === 'type'} onclick={() => pickColour('type')}>Session type</button>
+            <button class:on={colourBy === 'subject'} aria-pressed={colourBy === 'subject'} onclick={() => pickColour('subject')}>Subject</button>
+          </div>
+          <span class="legend">
+            {#each legend as l (l.label)}<span><i style:background={l.colour}></i>{l.label}</span>{/each}
+          </span>
         </div>
 
         {#if view === 'day'}
@@ -907,7 +963,7 @@
               <div
                 class="tray-item"
                 class:urgent={entry.urgent}
-                style:--c={itemColour({ kind: entry.kind, subjects: entry.subjects } as PlanItem)}
+                style:--c={colourOf({ kind: entry.kind, subjects: entry.subjects } as PlanItem)}
                 role="listitem"
                 draggable="true"
                 ondragstart={(e) => trayStart(e, entry)}
@@ -934,7 +990,7 @@
             {#each blocks as b (b.id)}
               <div
                 class="tray-item block-item"
-                style:--c={itemColour({ kind: 'event', study: b.study })}
+                style:--c={colourOf({ kind: 'event', study: b.study, session: b.session, subjects: b.subject ? [b.subject] : undefined } as PlanItem)}
                 role="listitem"
                 draggable="true"
                 ondragstart={(e) => blockStart(e, b)}
@@ -968,6 +1024,8 @@
           </span>
         </label>
         {/if}
+
+        <WeeklyGoals plans={allPlans} {find} today={data.today} goals={data.settings.weeklyGoals ?? {}} compact onchanged={reload} />
 
         <MissStats plans={allPlans} today={data.today} title={missTitle} onchanged={reload} onreset={resetMisses} resetOn={data.input.availability.missReset?.date} />
 
@@ -1007,6 +1065,10 @@
   {#key dialogTarget}
     <EventDialog target={dialogTarget} {data} {names} past={pastMiss} onclose={() => (dialogTarget = null)} onchanged={reload} ondone={() => cheered()} />
   {/key}
+{/if}
+
+{#if logging && data}
+  <LogStudyDialog today={data.today} onsaved={reload} onclose={() => (logging = false)} />
 {/if}
 
 {#snippet calendar(cal: Cal, compact: boolean)}
@@ -1145,7 +1207,7 @@
     class:tall
     class:pinned={item.pinned}
     style={pos}
-    style:--c={itemColour(item)}
+    style:--c={colourOf(item)}
     role="group"
     draggable={item.status === 'todo'}
     ondragstart={(e) => dragStart(e, day, item)}
@@ -1194,7 +1256,7 @@
     class:missed={reasonsOf(item).length > 0}
     class:pinned={item.pinned}
     style={pos}
-    style:--c={itemColour(item)}
+    style:--c={colourOf(item)}
     onclick={() => openItem(day, item)}
     draggable={item.status === 'todo' && day.date >= data!.today}
     ondragstart={(e) => dragStart(e, day, item)}
@@ -1250,7 +1312,7 @@
         {@const text = itemText(item, tasks, assessments, data!.today, names)}
         {@const done = isDone(item, day.date)}
         <div class="loose-item" class:done={done || item.status === 'skipped'}>
-          <span class="dot" style:background={itemColour(item)}></span>
+          <span class="dot" style:background={colourOf(item)}></span>
           <button type="button" class="grow loose-open" onclick={() => openItem(day, item)}>
             {text.title}
             <span class="muted small">· {item.status === 'skipped' ? 'skipped' : calMode ? 'no time set' : 'extra time'} · {item.minutes} min</span>
@@ -1367,13 +1429,13 @@
   }
   .tag.session.apply,
   .chip-session.apply {
-    color: var(--info);
-    border-color: color-mix(in srgb, var(--info) 50%, transparent);
+    color: #7fb2ff;
+    border-color: color-mix(in srgb, #7fb2ff 50%, transparent);
   }
   .tag.session.practice,
   .chip-session.practice {
-    color: var(--good);
-    border-color: color-mix(in srgb, var(--good) 50%, transparent);
+    color: #7fd1a3;
+    border-color: color-mix(in srgb, #7fd1a3 50%, transparent);
   }
   .chip-session {
     font-family: var(--mono);
@@ -1483,6 +1545,35 @@
   }
   .add {
     padding: 14px 16px;
+  }
+  .streak {
+    color: var(--accent);
+  }
+  .colour-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+  }
+  .mini-seg button {
+    min-height: 30px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .legend i {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
   }
   .view-bar {
     display: flex;
