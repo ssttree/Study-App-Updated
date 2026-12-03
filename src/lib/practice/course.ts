@@ -55,7 +55,7 @@ const MIF12_EXT1_MARKED: Record<string, number[]> = {
   'practice3': [2, 3, 5, 6, 10, 13, 14, 20, 21, 32, 43, 50, 53, 55, 56, 59, 60, 61, 63, 64, 65, 66, 67, 68, 69],
   'practice4': [2, 4, 6, 7, 10, 11, 12, 13, 15, 17, 20, 24, 28, 30, 33, 36, 38, 39, 43, 44, 45],
   'test1': [5, 14, 29],
-  'test3': [3, 4, 10, 11, 12, 13, 14, 17, 19, 20, 24, 25, 26],
+  'test3': [3, 4, 9, 10, 11, 12, 13, 14, 17, 19, 20, 24, 25, 26],
   'test4': [11, 16, 20, 22, 23, 24, 26],
   'test5': [8, 26],
   'test8': [3, 6, 17],
@@ -89,19 +89,27 @@ export function textbookCourse(q: BookQuestionInfo): Course | undefined {
   return 'adv';
 }
 
+/** A saved question's key without the "skillId|" in front: "book:...:3.02:8" or "smartered:...". */
+export function importKey(key: string): string {
+  const i = key.indexOf('|');
+  return i > 0 && !/^(book|smartered|typed|snip|atar):/.test(key) ? key.slice(i + 1) : key;
+}
+
 /**
  * A question's course: the one saved with it, else worked out from how it was
  * imported (older imports), else its skill's subject.
  */
 export function courseOf(p: Pick<Problem, 'course' | 'key' | 'label'>, subject = ''): Course | undefined {
   if (p.course) return p.course;
-  const book = /^book:(.*):([a-z]*\d+(?:\.\d+)?):(\d+)$/.exec(p.key);
+  // Saved keys start with the skill's id ("skillId|book:..."), so look past it.
+  const key = importKey(p.key);
+  const book = /^book:(.*):([a-z]*\d+(?:\.\d+)?):(\d+)$/.exec(key);
   if (book) {
     const tag = /\((\d{1,2}\.\d{2})\)/.exec(p.label)?.[1];
     return textbookCourse({ book: book[1], section: book[2], number: Number(book[3]), tag }) ?? subjectCourse(subject);
   }
-  if (p.key.startsWith('smartered:')) {
-    const h = parseHeader(`1. ${p.key.slice('smartered:'.length)}`);
+  if (key.startsWith('smartered:')) {
+    const h = parseHeader(`1. ${key.slice('smartered:'.length)}`);
     const c = courseFromCode(h?.course);
     if (c) return c;
   }
