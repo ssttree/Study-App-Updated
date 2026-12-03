@@ -174,6 +174,8 @@
     const d = new Date(ts);
     return d.getHours() * 60 + d.getMinutes();
   };
+  /** Minutes into the study day `today`: past 24:00 in the small hours before the next day starts. */
+  const studyMinutes = (ts: number, today: string) => minutesOfDay(ts) + (dateKey(ts) === today ? 0 : 24 * 60);
   /** Every saved day, with the days being shown as they are now. */
   const allPlans = $derived.by(() => {
     if (!data) return [];
@@ -181,7 +183,7 @@
     for (const d of data.days) if (m.has(d.date) || d.date === data.today) m.set(d.date, d.plan);
     return [...m.values()];
   });
-  const missed = $derived(data ? missedToAsk(allPlans, data.today, minutesOfDay(data.now), undefined, data.input.availability.missReset) : []);
+  const missed = $derived(data ? missedToAsk(allPlans, data.today, studyMinutes(data.now, data.today), undefined, data.input.availability.missReset) : []);
   /** Clears every missed reason so the tally starts from zero. */
   async function resetMisses() {
     if (!data) return;
@@ -191,7 +193,7 @@
     );
     if (!ok) return;
     const now = Date.now();
-    await act(() => resetMissed(data!.today, minutesOfDay(now)));
+    await act(() => resetMissed(data!.today, studyMinutes(now, data!.today)));
   }
   const missTitle = (date: string, itemId: string) => {
     const it = allPlans.find((p) => p.date === date)?.items.find((x) => x.id === itemId);

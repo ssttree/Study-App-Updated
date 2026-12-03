@@ -4,6 +4,7 @@
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { defaultAvailability } from './planner/availability';
+import { laterReset } from './planner/missreset';
 import type { CalendarCache } from './planner/calendar';
 import {
   DEFAULT_SETTINGS,
@@ -608,7 +609,11 @@ export async function hasAvailability(): Promise<boolean> {
 }
 
 export async function saveAvailability(availability: Availability): Promise<void> {
-  await (await db()).put('meta', availability, 'availability');
+  const database = await db();
+  const stored = (await database.get('meta', 'availability')) as Availability | undefined;
+  // A screen holding an older copy must not undo a missed reasons reset.
+  const missReset = laterReset(stored?.missReset, availability.missReset);
+  await database.put('meta', missReset ? { ...availability, missReset } : availability, 'availability');
 }
 
 // Progress

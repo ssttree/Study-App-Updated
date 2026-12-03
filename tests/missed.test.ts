@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cleanReasons, clearReasons, markMissed, resetMissed, missedToAsk, missStats, pastReasons, reasonsOf, reasonsText } from '../src/lib/planner/missed';
-import { DB_NAME, getAvailability, getPlan, resetDbConnection, savePlans } from '../src/lib/db';
+import { DB_NAME, getAvailability, getPlan, resetDbConnection, saveAvailability, savePlans } from '../src/lib/db';
 import type { DayPlan, PlanItem } from '../src/lib/types';
 
 function item(fields: Partial<PlanItem> = {}): PlanItem {
@@ -128,6 +128,19 @@ describe('resetting missed reasons', () => {
     // Later in the day, the 6 pm session has gone too: only it is asked about.
     expect(missedToAsk(plans, TODAY, 19 * 60, undefined, reset).map((m) => m.item.id)).toEqual(['f']);
     expect(missedToAsk(plans, TODAY, 19 * 60).map((m) => m.item.id)).toEqual(['a', 'c', 'd', 'e', 'f']);
+  });
+
+  it('keeps the reset when a screen saves an older copy of the planner settings', async () => {
+    const old = await getAvailability();
+    await resetMissed(TODAY, 7 * 60);
+    await saveAvailability({ ...old, earliest: '07:00' });
+    expect((await getAvailability()).missReset).toEqual({ date: TODAY, minutes: 7 * 60 });
+  });
+
+  it('counts a reset in the small hours as after the evening before', () => {
+    const plans = [{ date: '2026-11-30', built: 0, items: [item({ id: 'late', start: '22:00' })] }];
+    // 1 am on 1 Dec, still the study day of 30 Nov.
+    expect(missedToAsk(plans, '2026-11-30', 25 * 60, undefined, { date: '2026-11-30', minutes: 25 * 60 })).toEqual([]);
   });
 
   it('saves the cleared days and the reset point', async () => {
