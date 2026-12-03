@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { keepActive } from '../lib/subjects.svelte';
   import { href } from '../lib/router.svelte';
   import { baselineOf, loadProgress, markPct, markRecall, waitingForMarks, type ProgressData } from '../lib/progress/load';
   import { PROGRESS_SUBJECTS, pct } from '../lib/progress/recall';
@@ -13,7 +14,7 @@
 
   const table = $derived(
     data
-      ? PROGRESS_SUBJECTS.map((subject) => {
+      ? keepActive(PROGRESS_SUBJECTS).map((subject) => {
           const base = baselineOf(data!.marks, subject);
           const y12 = data!.marks.filter((m) => m.subject === subject && m.year === 12);
           const latest = y12[y12.length - 1];

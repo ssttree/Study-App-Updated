@@ -6,6 +6,7 @@
   import type { Settings } from '../lib/types';
   import { href } from '../lib/router.svelte';
   import ColourSettings from '../components/ColourSettings.svelte';
+  import SubjectSettings from '../components/SubjectSettings.svelte';
   import { pastReasons } from '../lib/planner/missed';
   import { listPlans } from '../lib/db';
 
@@ -41,6 +42,7 @@
       ...$state.snapshot(settings),
       colours: stored.colours,
       weeklyGoals: stored.weeklyGoals,
+      removedSubjects: stored.removedSubjects,
       newPerDay: Math.max(0, Math.min(999, Math.round(Number(settings.newPerDay) || 0))),
       dayStartHour: Math.max(0, Math.min(23, Math.round(Number(settings.dayStartHour) || 0))),
       problemMinutes: Number(settings.problemMinutes) || 35,
@@ -142,6 +144,12 @@
       <h2>Colours</h2>
       <p class="muted small">Your colours for session types and subjects on the planner and in study time, and for missed reasons. Tap a square to change it.</p>
       <ColourSettings {ownReasons} />
+    </section>
+
+    <section class="block">
+      <h2>Subjects</h2>
+      <p class="muted small">Dropped a subject? Remove it to delete all its flashcards, practice, homework, assessments, marks and planner items, and take it out of every list.</p>
+      <SubjectSettings onchange={load} />
     </section>
 
     <section class="block">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   import { untrack } from 'svelte';
   import { SUBJECTS, type Deck, type TypingMode } from '../lib/types';
 
@@ -37,7 +38,7 @@
     Subject
     <input type="text" bind:value={subject} list="subject-list" />
     <datalist id="subject-list">
-      {#each SUBJECTS as s (s)}<option value={s}></option>{/each}
+      {#each activeSubjects() as s (s)}<option value={s}></option>{/each}
     </datalist>
   </label>
   <label class="field">

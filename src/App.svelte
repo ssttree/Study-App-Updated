@@ -42,6 +42,7 @@
   import { getSyncConfig } from './lib/db';
   import { getDataSyncState } from './lib/datasync';
   import { loadColours } from './lib/colours.svelte';
+  import { loadRemovedSubjects } from './lib/subjects.svelte';
 
   const tabs = [
     { label: 'Today', link: href('today'), match: ['today'] },
@@ -79,9 +80,11 @@
   const REFRESH = new Set(['today', 'decks', 'deck', 'practice', 'plans', 'skills', 'skill', 'planner', 'homework', 'exams', 'progress', 'progressSubject', 'progressTopic', 'activity', 'marks', 'settings', 'fixes']);
   let dataVersion = $state(0);
   loadColours();
+  loadRemovedSubjects();
   function refresh() {
-    // Colours can come from another device or tab too.
+    // Colours and removed subjects can come from another device or tab too.
     loadColours();
+    loadRemovedSubjects();
     if (REFRESH.has(router.route.name)) dataVersion++;
   }
   // Tabs of the same browser share storage, so they tell each other when something changed.

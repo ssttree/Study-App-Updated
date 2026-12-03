@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   import MathText from '../components/MathText.svelte';
   import { listDecks } from '../lib/db';
   import { plural } from '../lib/load';
   import { renderMarkdown } from '../lib/markdown';
   import { href } from '../lib/router.svelte';
-  import { SUBJECTS, type Deck } from '../lib/types';
+  import { type Deck } from '../lib/types';
   import type { DraftCard } from '../lib/anki/convert';
   import type { DeckGroup } from '../lib/anki/convert';
   import type { Destination, GroupChoice, ImportResult, OpenedDeckFile } from '../lib/anki/import';
@@ -233,7 +234,7 @@
           </div>
         {/each}
         <datalist id="import-subjects">
-          {#each SUBJECTS as s (s)}<option value={s}></option>{/each}
+          {#each activeSubjects() as s (s)}<option value={s}></option>{/each}
         </datalist>
       </section>
 

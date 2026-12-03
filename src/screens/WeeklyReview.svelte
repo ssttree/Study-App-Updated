@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { keepActive } from '../lib/subjects.svelte';
   import { go, href } from '../lib/router.svelte';
   import { saveWeeklyReview } from '../lib/db';
   import { baselineOf, forecast, loadProgress, markPct, upcoming, waitingForMarks, weakList, type ProgressData } from '../lib/progress/load';
@@ -175,7 +176,7 @@
         {/if}
         {#if month}
           <h2>This month against Year 11</h2>
-          {#each PROGRESS_SUBJECTS as s (s)}
+          {#each keepActive(PROGRESS_SUBJECTS) as s (s)}
             {@const base = baselineOf(data.marks, s)}
             {@const mine = data.marks.filter((m) => m.subject === s && m.year === 12)}
             {#if mine.length}
