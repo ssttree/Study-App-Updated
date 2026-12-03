@@ -4,6 +4,7 @@
   // pick the same ones again and they add up in the stats.
   import { cleanReasons, MISS_REASONS, reasonLabel } from '../lib/planner/missed';
   import type { MissReason } from '../lib/types';
+  import { missColour } from '../lib/colours.svelte';
 
   let {
     selected = [],
@@ -32,6 +33,8 @@
   /** Buttons: busy, tired, lazy, your usual ones, and anything you just wrote. */
   const buttons = $derived(cleanReasons([...MISS_REASONS.map((r) => r.id), ...past.slice(0, QUICK), ...picked]));
   /** Suggestions as you type: your past reasons not picked yet. */
+  const own = $derived(past.filter((x) => !MISS_REASONS.some((m) => m.id === x)));
+  const colourOf = (r: MissReason) => missColour(r, own.indexOf(r));
   const suggest = $derived(past.filter((r) => !isOn(r)));
 
   function toggle(r: MissReason) {
@@ -51,7 +54,7 @@
 <div class="picker">
   <div class="chips" role="group" aria-label="Reasons">
     {#each buttons as r (r)}
-      <button type="button" class="btn small reason r-{r}" class:on={isOn(r)} aria-pressed={isOn(r)} title={hint(r)} disabled={busy} onclick={() => toggle(r)}>
+      <button type="button" class="btn small reason" style:--rc={colourOf(r)} class:on={isOn(r)} aria-pressed={isOn(r)} title={hint(r)} disabled={busy} onclick={() => toggle(r)}>
         {reasonLabel(r)}
       </button>
     {/each}
@@ -104,17 +107,11 @@
     font-size: 13px;
   }
   .reason.on {
-    background: color-mix(in srgb, var(--accent) 20%, transparent);
-    border-color: var(--accent);
+    background: color-mix(in srgb, var(--rc, var(--accent)) 22%, transparent);
+    border-color: var(--rc, var(--accent));
     color: var(--text);
   }
-  .r-busy {
-    border-color: #7cb7ff;
-  }
-  .r-tired {
-    border-color: #c3a6ff;
-  }
-  .r-lazy {
-    border-color: #f28b82;
+  .reason {
+    border-color: var(--rc);
   }
 </style>

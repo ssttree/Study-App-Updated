@@ -3,8 +3,6 @@
   // per type, against what was planned, with your streak and weekly goals.
   import {
     STUDY_TYPES,
-    SUBJECT_COLOUR,
-    NO_SUBJECT_COLOUR,
     balanceNote,
     streak,
     studyTime,
@@ -17,6 +15,7 @@
   import { plural } from '../lib/load';
   import type { DayPlan, TestPlan } from '../lib/types';
   import WeeklyGoals from './WeeklyGoals.svelte';
+  import { subjectColour, typeColour } from '../lib/colours.svelte';
   import LogStudyDialog from './LogStudyDialog.svelte';
 
   let {
@@ -92,7 +91,7 @@
       <span class="muted small">{run.current === 1 ? 'day' : 'days'}{run.current && !run.doneToday ? ' · do one today' : ''} · best {run.best}</span>
     </div>
     {#each types as x (x.id)}
-      <div class="tile" style:--c={x.colour}>
+      <div class="tile" style:--c={typeColour(x.id)}>
         <span class="name"><i></i>{x.label}</span>
         <span class="big mono">{t.types[x.id].sessions}</span>
         <span class="muted small">{hoursText(t.types[x.id].minutes)}</span>
@@ -119,12 +118,12 @@
       {#each t.subjects as s (s.subject)}
         {@const note = balanceNote(s, testIn(s.subject))}
         <div class="subj">
-          <span class="sname"><i style:background={SUBJECT_COLOUR[s.subject] ?? NO_SUBJECT_COLOUR}></i>{subjectName(s.subject)}</span>
+          <span class="sname"><i style:background={subjectColour(s.subject)}></i>{subjectName(s.subject)}</span>
           <span class="track" title="Done by type, against what was planned">
             <span class="planned" style:width="{(s.planned.minutes / maxSubject) * 100}%"></span>
             <span class="stack" style:width="{(s.minutes / maxSubject) * 100}%">
               {#each shown(s.types) as x (x.id)}
-                <span class="part" style:flex={s.types[x.id].minutes} style:background={x.colour} title="{x.label}: {plural(s.types[x.id].sessions, 'session')}, {hoursText(s.types[x.id].minutes)}"></span>
+                <span class="part" style:flex={s.types[x.id].minutes} style:background={typeColour(x.id)} title="{x.label}: {plural(s.types[x.id].sessions, 'session')}, {hoursText(s.types[x.id].minutes)}"></span>
               {/each}
             </span>
           </span>

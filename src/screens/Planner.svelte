@@ -43,7 +43,9 @@
   import { markMissed, missedToAsk, pastReasons, reasonsOf, reasonsText, resetMissed, type Missed } from '../lib/planner/missed';
   import MissedAsk from '../components/MissedAsk.svelte';
   import MissStats from '../components/MissStats.svelte';
-  import { NO_SUBJECT_COLOUR, STUDY_TYPES, SUBJECT_COLOUR, TYPE_COLOUR, itemSubject, streak, studyType, type SubjectLookup } from '../lib/planner/studytime';
+  import { STUDY_TYPES, SUBJECT_COLOUR, itemSubject, streak, studyType, type SubjectLookup } from '../lib/planner/studytime';
+  import { subjectColour, typeColour } from '../lib/colours.svelte';
+  import ColourSettings from '../components/ColourSettings.svelte';
   import WeeklyGoals from '../components/WeeklyGoals.svelte';
   import LogStudyDialog from '../components/LogStudyDialog.svelte';
   import { shortSubject as shortSubj } from '../lib/practice/load';
@@ -176,6 +178,7 @@
 
   // Colour on the calendar: by session type (Apply, Practice, Flashcards...) or by subject.
   let colourBy = $state<'type' | 'subject'>('type');
+  let pickingColours = $state(false);
   try {
     if (localStorage.getItem('planner-colour') === 'subject') colourBy = 'subject';
   } catch {
@@ -201,16 +204,15 @@
   function colourOf(item: PlanItem): string {
     if (item.kind === 'event' && !hasPick(item.study) && !item.session && !item.subjects?.length) return itemColour(item);
     if (colourBy === 'subject') {
-      const s = itemSubject(item, find);
-      return s ? (SUBJECT_COLOUR[s] ?? NO_SUBJECT_COLOUR) : NO_SUBJECT_COLOUR;
+      return subjectColour(itemSubject(item, find));
     }
-    return TYPE_COLOUR[studyType(item)];
+    return typeColour(studyType(item));
   }
   let logging = $state(false);
   const legend = $derived(
     colourBy === 'type'
-      ? STUDY_TYPES.filter((x) => x.id !== 'other').map((x) => ({ label: x.label, colour: x.colour }))
-      : Object.entries(SUBJECT_COLOUR).map(([s, c]) => ({ label: shortSubj(s), colour: c })),
+      ? STUDY_TYPES.filter((x) => x.id !== 'other').map((x) => ({ label: x.label, colour: typeColour(x.id) }))
+      : Object.keys(SUBJECT_COLOUR).map((s) => ({ label: shortSubj(s), colour: subjectColour(s) })),
   );
 
   const minutesOfDay = (ts: number) => {
@@ -889,7 +891,15 @@
           <span class="legend">
             {#each legend as l (l.label)}<span><i style:background={l.colour}></i>{l.label}</span>{/each}
           </span>
+          <button class="link-btn" onclick={() => (pickingColours = !pickingColours)} aria-expanded={pickingColours}>
+            {pickingColours ? 'Done' : 'Change colours'}
+          </button>
         </div>
+        {#if pickingColours}
+          <section class="panel colour-panel" aria-label="Colours">
+            <ColourSettings groups={colourBy === 'type' ? ['types', 'subjects'] : ['subjects', 'types']} />
+          </section>
+        {/if}
 
         {#if view === 'day'}
           {@const cal = calendarOf([shown], false)}
@@ -1229,7 +1239,7 @@
         {#if item.kind === 'homework' && item.taskId && (tasks.get(item.taskId)?.carryOvers ?? 0) > 0}<span class="tag">carried over</span>{/if}
         {#if item.optional}<span class="tag">optional</span>{/if}
         {#if item.repeatId}<span class="tag" title="Repeats">↻ repeats</span>{/if}
-        {#if item.session}<span class="tag session {item.session}">{item.session === 'apply' ? 'Apply' : 'Practice'}</span>{/if}
+        {#if item.session}<span class="tag session" style:--sc={typeColour(item.session)}>{item.session === 'apply' ? 'Apply' : 'Practice'}</span>{/if}
         {#if reasonsOf(item).length}<span class="tag miss">Missed: {reasonsText(item)}</span>{/if}
       </span>
       <span class="mono small blk-time">{spanText(t)} · {item.minutes} min{tall && text.detail ? ` · ${text.detail}` : ''}</span>
@@ -1265,7 +1275,7 @@
     ondragend={dragEnd}
     title="{reasonsOf(item).length ? `Missed (${reasonsText(item)}): ` : ''}{text.title}{item.session ? ` (${item.session === 'apply' ? 'Apply' : 'Practice'})` : ''} · {spanText(t)} · {item.minutes} min{item.notes ? `\n${item.notes}` : ''}"
   >
-    <span class="chip-text">{#if item.repeatId}<span class="dim">↻ </span>{/if}{#if item.session}<span class="chip-session {item.session}">{item.session === 'apply' ? 'A' : 'P'}</span>{/if}{text.title}{#if reasonsOf(item).length}<span class="chip-miss"> · {reasonsText(item)}</span>{/if}</span>
+    <span class="chip-text">{#if item.repeatId}<span class="dim">↻ </span>{/if}{#if item.session}<span class="chip-session" style:--sc={typeColour(item.session)}>{item.session === 'apply' ? 'A' : 'P'}</span>{/if}{text.title}{#if reasonsOf(item).length}<span class="chip-miss"> · {reasonsText(item)}</span>{/if}</span>
   </button>
 {/snippet}
 
@@ -1429,15 +1439,10 @@
     accent-color: var(--good);
     cursor: pointer;
   }
-  .tag.session.apply,
-  .chip-session.apply {
-    color: #7fb2ff;
-    border-color: color-mix(in srgb, #7fb2ff 50%, transparent);
-  }
-  .tag.session.practice,
-  .chip-session.practice {
-    color: #7fd1a3;
-    border-color: color-mix(in srgb, #7fd1a3 50%, transparent);
+  .tag.session,
+  .chip-session {
+    color: var(--sc);
+    border-color: color-mix(in srgb, var(--sc) 50%, transparent);
   }
   .chip-session {
     font-family: var(--mono);
@@ -1550,6 +1555,18 @@
   }
   .streak {
     color: var(--accent);
+  }
+  .link-btn {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    text-decoration: underline;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .colour-panel {
+    padding: 14px 16px;
   }
   .colour-bar {
     display: flex;

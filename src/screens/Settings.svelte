@@ -5,6 +5,9 @@
   import { plural } from '../lib/load';
   import type { Settings } from '../lib/types';
   import { href } from '../lib/router.svelte';
+  import ColourSettings from '../components/ColourSettings.svelte';
+  import { pastReasons } from '../lib/planner/missed';
+  import { listPlans } from '../lib/db';
 
   let settings = $state<Settings | null>(null);
   let saved = $state(false);
@@ -14,6 +17,8 @@
   let restoreDone = $state('');
   let storageNote = $state('');
   let synced = $state(false);
+  let ownReasons = $state<string[]>([]);
+  listPlans().then((p) => (ownReasons = pastReasons(p)));
 
   async function load() {
     settings = await getSettings();
@@ -30,8 +35,12 @@
 
   async function save() {
     if (!settings) return;
+    // Colours and goals are saved on their own, so keep what is stored now.
+    const stored = await getSettings();
     const clean: Settings = {
       ...$state.snapshot(settings),
+      colours: stored.colours,
+      weeklyGoals: stored.weeklyGoals,
       newPerDay: Math.max(0, Math.min(999, Math.round(Number(settings.newPerDay) || 0))),
       dayStartHour: Math.max(0, Math.min(23, Math.round(Number(settings.dayStartHour) || 0))),
       problemMinutes: Number(settings.problemMinutes) || 35,
@@ -127,6 +136,12 @@
         <button class="btn primary" onclick={save}>Save settings</button>
         {#if saved}<span class="ok mono">Saved</span>{/if}
       </div>
+    </section>
+
+    <section class="block">
+      <h2>Colours</h2>
+      <p class="muted small">Your colours for session types and subjects on the planner and in study time, and for missed reasons. Tap a square to change it.</p>
+      <ColourSettings {ownReasons} />
     </section>
 
     <section class="block">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { missColour } from '../lib/colours.svelte';
   // Why sessions get missed: how often each reason was picked.
   import { builtIn, markMissed, missStats, pastReasons, reasonLabel, reasonsOf, reasonsText } from '../lib/planner/missed';
   import ReasonPicker from './ReasonPicker.svelte';
@@ -41,10 +42,8 @@
   /** Busy, tired and lazy always, then your own reasons once used, most picked first. */
   const order = $derived(Object.keys(stats.counts).sort((a, b) => stats.counts[b] - stats.counts[a] || Number(builtIn(b)) - Number(builtIn(a))));
   const past = $derived(pastReasons(plans));
-  const BUILT_COLOUR: Record<string, string> = { busy: '#7cb7ff', tired: '#c3a6ff', lazy: '#f28b82' };
-  /** Your own reasons take the next colour along, in the order they show. */
-  const OWN_COLOURS = ['#f6c177', '#8bd3a8', '#f5a3c7', '#9ccfd8', '#e0c080', '#b4b8ff'];
-  const colour = (r: MissReason) => BUILT_COLOUR[r] ?? OWN_COLOURS[order.filter((x) => !builtIn(x)).indexOf(r) % OWN_COLOURS.length];
+  /** Your own reasons take the next colour along, in the order you first used them (or the one you picked). */
+  const colour = (r: MissReason) => missColour(r, past.filter((x) => !builtIn(x)).indexOf(r));
   const WHY: Record<string, string> = { busy: 'being busy', tired: 'being tired', lazy: 'feeling lazy' };
   const why = (r: MissReason) => WHY[r] ?? `"${r}"`;
   let showAll = $state(false);

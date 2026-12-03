@@ -105,6 +105,8 @@ export interface Settings {
   courseChoice?: CourseChoice;
   /** Study you aim for each week, in minutes, by subject. */
   weeklyGoals?: Record<string, number>;
+  /** Your own colours, as #rrggbb: by session type, subject and missed reason. */
+  colours?: { types?: Record<string, string>; subjects?: Record<string, string>; misses?: Record<string, string> };
   /** Pairs of questions you said are not the same ("idA|idB"), so Find duplicates stops showing them. */
   notDuplicates?: string[];
   lastBackupAt?: number;

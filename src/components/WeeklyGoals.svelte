@@ -1,7 +1,8 @@
 <script lang="ts">
   // Hours you aim for each week per subject, and how far through this week you are.
   import { getSettings, saveSettings } from '../lib/db';
-  import { SUBJECT_COLOUR, NO_SUBJECT_COLOUR, studyTime, type SubjectLookup } from '../lib/planner/studytime';
+  import { studyTime, type SubjectLookup } from '../lib/planner/studytime';
+  import { subjectColour } from '../lib/colours.svelte';
   import { addDays, weekday } from '../lib/planner/dates';
   import { hoursText } from '../lib/progress/activity';
   import { shortSubject } from '../lib/practice/load';
@@ -68,7 +69,7 @@
     <div class="edit">
       {#each SUBJECTS as s (s)}
         <label>
-          <span><i style:background={SUBJECT_COLOUR[s] ?? NO_SUBJECT_COLOUR}></i>{shortSubject(s)}</span>
+          <span><i style:background={subjectColour(s)}></i>{shortSubject(s)}</span>
           <input type="number" min="0" max="40" step="0.5" placeholder="–" bind:value={draft[s]} aria-label="{s} hours a week" />
           <span class="muted small">h</span>
         </label>
@@ -85,11 +86,11 @@
       {@const pct = Math.min(100, (r.done / r.goal) * 100)}
       {@const planPct = Math.min(100, ((r.done + Math.max(0, r.planned - r.done)) / r.goal) * 100)}
       <div class="goal-row">
-        <span class="name"><i style:background={SUBJECT_COLOUR[r.subject] ?? NO_SUBJECT_COLOUR}></i>{shortSubject(r.subject)}</span>
+        <span class="name"><i style:background={subjectColour(r.subject)}></i>{shortSubject(r.subject)}</span>
         <span class="mono small n" class:met={r.done >= r.goal}>{hoursText(r.done)} / {hoursText(r.goal)}</span>
         <span class="track">
           <span class="plan" style:width="{planPct}%"></span>
-          <span class="fill" style:width="{pct}%" style:background={SUBJECT_COLOUR[r.subject] ?? NO_SUBJECT_COLOUR}></span>
+          <span class="fill" style:width="{pct}%" style:background={subjectColour(r.subject)}></span>
         </span>
         <span class="muted small note">
           {#if r.done >= r.goal}Goal met{:else}{[
