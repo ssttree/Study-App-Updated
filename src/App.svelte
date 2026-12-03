@@ -41,6 +41,7 @@
   import { DATA_SYNCED, DATA_SYNC_EVERY, sync } from './lib/sync';
   import { getSyncConfig } from './lib/db';
   import { getDataSyncState } from './lib/datasync';
+  import { loadColours } from './lib/colours.svelte';
 
   const tabs = [
     { label: 'Today', link: href('today'), match: ['today'] },
@@ -77,7 +78,10 @@
   // you're typing or studying are left alone and pick it up next time they open.
   const REFRESH = new Set(['today', 'decks', 'deck', 'practice', 'plans', 'skills', 'skill', 'planner', 'homework', 'exams', 'progress', 'progressSubject', 'progressTopic', 'activity', 'marks', 'settings', 'fixes']);
   let dataVersion = $state(0);
+  loadColours();
   function refresh() {
+    // Colours can come from another device or tab too.
+    loadColours();
     if (REFRESH.has(router.route.name)) dataVersion++;
   }
   // Tabs of the same browser share storage, so they tell each other when something changed.

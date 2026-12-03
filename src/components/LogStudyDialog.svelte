@@ -2,6 +2,7 @@
   // Study done off the plan: a quick form that saves it as a done session.
   import { onMount } from 'svelte';
   import { STUDY_TYPES, logStudy, type StudyType } from '../lib/planner/studytime';
+  import { typeColour } from '../lib/colours.svelte';
   import { shortSubject } from '../lib/practice/load';
   import { SUBJECTS } from '../lib/types';
 
@@ -69,7 +70,7 @@
     <fieldset class="types">
       <legend class="small">Type</legend>
       {#each TYPES as t (t.id)}
-        <label class="type" class:on={type === t.id} style:--c={t.colour}>
+        <label class="type" class:on={type === t.id} style:--c={typeColour(t.id)}>
           <input type="radio" name="type" value={t.id} bind:group={type} />
           <i></i>{t.label}
         </label>
