@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   import { deleteImage, deleteTask, getImage, getSettings, getTask, listSkills, listTestPlans, newId, saveImage, saveTask } from '../lib/db';
   import { finishTask, reopenTask, taskFromQuick } from '../lib/planner/actions';
   import { addDays, todayKey } from '../lib/planner/dates';
   import { QUICK_MINUTES } from '../lib/planner/quickadd';
   import { go, href } from '../lib/router.svelte';
-  import { SUBJECTS, taskAttachments, taskSkillIds, type Skill, type Task, type TaskType, type TestPlan } from '../lib/types';
+  import { taskAttachments, taskSkillIds, type Skill, type Task, type TaskType, type TestPlan } from '../lib/types';
 
   /** assessmentId: start as a milestone of this assignment. */
   let { id, assessmentId }: { id: string; assessmentId?: string } = $props();
@@ -185,7 +186,7 @@
         Subject
         <select bind:value={task.subject}>
           <option value="">No subject</option>
-          {#each SUBJECTS as s (s)}<option value={s}>{s}</option>{/each}
+          {#each activeSubjects() as s (s)}<option value={s}>{s}</option>{/each}
         </select>
       </label>
       <label class="field">

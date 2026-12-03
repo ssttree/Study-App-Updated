@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { activeSubjects, isRemoved } from '../lib/subjects.svelte';
   import { deleteImage, getSettings, listDecks, listSkills, listTestPlans, newId, saveImage, saveTestPlan } from '../lib/db';
   import { KIND_LABEL } from '../lib/planner/assessments';
   import { dateKey, dayLabel, todayKey } from '../lib/planner/dates';
@@ -65,7 +66,7 @@
           file,
           parsed,
           name: parsed.name,
-          subject: parsed.subject || SUBJECTS[0],
+          subject: (isRemoved(parsed.subject) ? '' : parsed.subject) || SUBJECTS[0],
           kind: parsed.kind,
           option: parsed.dateOptions.length ? pick : -1,
           date: parsed.dateOptions[pick]?.date ?? '',
@@ -210,7 +211,7 @@
         <label class="field">
           Subject
           <select bind:value={d.subject}>
-            {#each SUBJECTS as s (s)}<option value={s}>{s}</option>{/each}
+            {#each activeSubjects() as s (s)}<option value={s}>{s}</option>{/each}
           </select>
         </label>
         <label class="field">

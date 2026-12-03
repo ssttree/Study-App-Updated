@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   // Imports a questions file: typed questions and answers that Claude pulled
   // out of documents you uploaded in chat. See lib/practice/qfile.ts for the format.
   import MathText from '../components/MathText.svelte';
@@ -7,7 +8,7 @@
   import { href } from '../lib/router.svelte';
   import { parseQuestionsFile, type QFile } from '../lib/practice/qfile';
   import { findSkill, saveProblems, type SaveResult } from '../lib/practice/save';
-  import { SUBJECTS, type Skill } from '../lib/types';
+  import { type Skill } from '../lib/types';
 
   let text = $state('');
   let fileName = $state('');
@@ -110,7 +111,7 @@
               <input type="text" bind:value={s.name} aria-label="Skill name" />
               <select bind:value={s.subject} aria-label="Subject">
                 <option value="">Pick a subject</option>
-                {#each SUBJECTS as sub (sub)}<option value={sub}>{sub}</option>{/each}
+                {#each activeSubjects() as sub (sub)}<option value={sub}>{sub}</option>{/each}
               </select>
             </div>
             <p class="muted small">

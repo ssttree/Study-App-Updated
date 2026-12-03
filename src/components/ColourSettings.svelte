@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   // Pick your own colour for each session type, subject and missed reason.
   import { colours, defaultColour, missColour, resetColours, setColour, subjectColour, typeColour, type ColourGroup } from '../lib/colours.svelte';
   import { STUDY_TYPES } from '../lib/planner/studytime';
   import { MISS_REASONS, reasonLabel } from '../lib/planner/missed';
   import { shortSubject } from '../lib/practice/load';
-  import { SUBJECTS, type MissReason } from '../lib/types';
+  import { type MissReason } from '../lib/types';
 
   let {
     ownReasons = [],
@@ -34,7 +35,7 @@
       out.push({
         group: 'subjects',
         title: 'Subjects',
-        rows: SUBJECTS.map((s) => ({ key: s, label: shortSubject(s), colour: subjectColour(s), custom: !!colours.subjects[s], n: 0 })),
+        rows: activeSubjects().map((s) => ({ key: s, label: shortSubject(s), colour: subjectColour(s), custom: !!colours.subjects[s], n: 0 })),
       });
     if (groups.includes('misses')) {
       const own = ownReasons.filter((r) => !MISS_REASONS.some((m) => m.id === r));

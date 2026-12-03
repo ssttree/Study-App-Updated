@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   import { deleteImage, deleteTestPlan, getImage, getSettings, listDecks, listTasks, newId, saveSkill, saveTestPlan } from '../lib/db';
   import { loadPractice, relativeDay, type PracticeCollection } from '../lib/practice/load';
   import { withChildren } from '../lib/practice/mix';
@@ -225,7 +226,7 @@
       <label class="field">
         Subject
         <select bind:value={subject}>
-          {#each SUBJECTS as s (s)}<option value={s}>{s}</option>{/each}
+          {#each activeSubjects() as s (s)}<option value={s}>{s}</option>{/each}
         </select>
       </label>
       <label class="field">

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { activeSubjects } from '../lib/subjects.svelte';
   import type { BlockTemplate, PlanItem } from '../lib/types';
   import type { BuiltDay } from '../lib/planner/build';
 
@@ -24,7 +25,7 @@
   import { markMissed, reasonsOf, reasonsText } from '../lib/planner/missed';
   import ReasonPicker from './ReasonPicker.svelte';
   import { isSession } from '../lib/planner/sessions';
-  import { SUBJECTS, type MissReason, type SessionType, type StudyPick } from '../lib/types';
+  import { type MissReason, type SessionType, type StudyPick } from '../lib/types';
 
   let {
     target,
@@ -252,7 +253,7 @@
           Subject
           <select bind:value={subject}>
             <option value="">No subject</option>
-            {#each SUBJECTS as s (s)}<option value={s}>{s}</option>{/each}
+            {#each activeSubjects() as s (s)}<option value={s}>{s}</option>{/each}
           </select>
         </label>
       {/if}

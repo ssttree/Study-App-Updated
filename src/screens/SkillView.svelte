@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   import ProblemView from '../components/ProblemView.svelte';
   import ProblemEditor from '../components/ProblemEditor.svelte';
   import FlagDialog from '../components/FlagDialog.svelte';
@@ -15,7 +16,7 @@
   import { newSkill } from '../lib/practice/mix';
   import { plural } from '../lib/load';
   import { go, href } from '../lib/router.svelte';
-  import { SUBJECTS, type Problem, type Skill } from '../lib/types';
+  import { type Problem, type Skill } from '../lib/types';
 
   let { id }: { id: string } = $props();
 
@@ -219,7 +220,7 @@
       <label class="field">
         Subject
         <select bind:value={subjectIn}>
-          {#each SUBJECTS as sub (sub)}<option value={sub}>{sub}</option>{/each}
+          {#each activeSubjects() as sub (sub)}<option value={sub}>{sub}</option>{/each}
         </select>
       </label>
       <label class="field">Syllabus dot point (optional)<input type="text" bind:value={dotPoint} placeholder="e.g. ME-F2.1" /></label>

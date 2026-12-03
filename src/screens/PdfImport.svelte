@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   import { untrack } from 'svelte';
   import ProblemImage from '../components/ProblemImage.svelte';
   import Snipper from '../components/Snipper.svelte';
@@ -369,7 +370,7 @@
           <label class="field">
             Subject
             <select bind:value={s.subject}>
-              {#each SUBJECTS as sub (sub)}<option value={sub}>{sub}</option>{/each}
+              {#each activeSubjects() as sub (sub)}<option value={sub}>{sub}</option>{/each}
             </select>
           </label>
           <label class="field">

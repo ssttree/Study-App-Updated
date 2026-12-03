@@ -1,11 +1,11 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   // Study done off the plan: a quick form that saves it as a done session.
   import { onMount } from 'svelte';
   import { STUDY_TYPES, logStudy, type StudyType } from '../lib/planner/studytime';
   import { typeColour } from '../lib/colours.svelte';
   import { shortSubject } from '../lib/practice/load';
-  import { SUBJECTS } from '../lib/types';
-
+  
   let { today, onsaved, onclose }: { today: string; onsaved: () => void; onclose: () => void } = $props();
 
   let dialog = $state<HTMLDialogElement>();
@@ -48,7 +48,7 @@
         <span class="small">Subject</span>
         <select bind:value={subject}>
           <option value="">No subject</option>
-          {#each SUBJECTS as s (s)}<option value={s}>{shortSubject(s)}</option>{/each}
+          {#each activeSubjects() as s (s)}<option value={s}>{shortSubject(s)}</option>{/each}
         </select>
       </label>
       <label>

@@ -109,6 +109,8 @@ export interface Settings {
   colours?: { types?: Record<string, string>; subjects?: Record<string, string>; misses?: Record<string, string> };
   /** Pairs of questions you said are not the same ("idA|idB"), so Find duplicates stops showing them. */
   notDuplicates?: string[];
+  /** Subjects you've dropped: their data was deleted and they're left out of every list. */
+  removedSubjects?: string[];
   lastBackupAt?: number;
 }
 

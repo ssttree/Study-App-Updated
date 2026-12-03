@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { activeSubjects, isRemoved } from '../lib/subjects.svelte';
   // Choose what a calendar item is for: practice skills, flashcard decks, or
   // both. Used by the event window and the block editor.
   import { shortSubject } from '../lib/practice/load';
-  import { SUBJECTS, type Deck, type Skill, type StudyPick } from '../lib/types';
+  import { type Deck, type Skill, type StudyPick } from '../lib/types';
 
   let {
     skills,
@@ -25,7 +26,7 @@
   const deckById = $derived(new Map(decks.map((d) => [d.id, d])));
 
   // Every one of your subjects, even ones with nothing in them yet, then any other subject a deck uses.
-  const subjects = $derived([...new Set([...SUBJECTS, ...skills.map((s) => s.subject), ...decks.map((d) => d.subject)])].filter(Boolean));
+  const subjects = $derived([...new Set([...activeSubjects(), ...skills.map((s) => s.subject), ...decks.map((d) => d.subject)])].filter((s) => s && !isRemoved(s)));
   // Open on the subject of what's already picked, or the hint, or the first one.
   let subject = $state('');
   $effect.pre(() => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { keepActive } from '../lib/subjects.svelte';
   import { go, href } from '../lib/router.svelte';
   import { deleteMark, newId, saveMark, saveTestPlan } from '../lib/db';
   import { loadProgress, subjectTopics, type ProgressData } from '../lib/progress/load';
@@ -12,7 +13,7 @@
   let data = $state.raw<ProgressData | null>(null);
   let existing = $state.raw<Mark | undefined>(undefined);
 
-  let subject = $state<string>(PROGRESS_SUBJECTS[0]);
+  let subject = $state<string>(keepActive(PROGRESS_SUBJECTS)[0]);
   let name = $state('');
   let date = $state('');
   /** "58/60" */
@@ -113,7 +114,7 @@
         <label class="field">
           Subject
           <select bind:value={subject} disabled={!!linked}>
-            {#each PROGRESS_SUBJECTS as s (s)}<option value={s}>{s}</option>{/each}
+            {#each keepActive(PROGRESS_SUBJECTS) as s (s)}<option value={s}>{s}</option>{/each}
           </select>
         </label>
         <label class="field">

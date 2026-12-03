@@ -1,6 +1,7 @@
 // Loads everything the progress screens need and works out the numbers they
 // share: subject and topic mastery, weak skills, the next exam and marks.
 
+import { isRemoved, keepActive } from '../subjects.svelte';
 import {
   getSettings,
   listCards,
@@ -120,8 +121,8 @@ export interface SubjectSummary {
 }
 
 export function subjectSummaries(data: ProgressData): SubjectSummary[] {
-  const extra = [...new Set(data.units.map((u) => u.subject))].filter((s) => !PROGRESS_SUBJECTS.includes(s as never));
-  return [...PROGRESS_SUBJECTS, ...extra].map((subject) => {
+  const extra = [...new Set(data.units.map((u) => u.subject))].filter((s) => !PROGRESS_SUBJECTS.includes(s as never) && !isRemoved(s));
+  return [...keepActive(PROGRESS_SUBJECTS), ...extra].map((subject) => {
     const topics = data.topics.filter((t) => t.subject === subject);
     const recall = subjectRecall(topics, data.now);
     const exam = topics.some((t) => data.examTopics.has(t.key));

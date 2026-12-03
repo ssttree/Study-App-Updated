@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   // Hours you aim for each week per subject, and how far through this week you are.
   import { getSettings, saveSettings } from '../lib/db';
   import { studyTime, type SubjectLookup } from '../lib/planner/studytime';
@@ -43,12 +44,12 @@
   let editing = $state(false);
   let draft = $state<Record<string, string>>({});
   function edit() {
-    draft = Object.fromEntries(SUBJECTS.map((s) => [s, goals[s] ? String(goals[s] / 60) : '']));
+    draft = Object.fromEntries(activeSubjects().map((s) => [s, goals[s] ? String(goals[s] / 60) : '']));
     editing = true;
   }
   async function save() {
     const out: Record<string, number> = {};
-    for (const s of SUBJECTS) {
+    for (const s of activeSubjects()) {
       const h = Number(draft[s]);
       if (h > 0) out[s] = Math.round(h * 60);
     }
@@ -67,7 +68,7 @@
   {#if editing}
     <p class="muted small">Hours a week for each subject. Leave a box empty for no goal.</p>
     <div class="edit">
-      {#each SUBJECTS as s (s)}
+      {#each activeSubjects() as s (s)}
         <label>
           <span><i style:background={subjectColour(s)}></i>{shortSubject(s)}</span>
           <input type="number" min="0" max="40" step="0.5" placeholder="–" bind:value={draft[s]} aria-label="{s} hours a week" />

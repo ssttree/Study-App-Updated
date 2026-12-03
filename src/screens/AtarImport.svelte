@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   import ProblemImage from '../components/ProblemImage.svelte';
   import { getTask, listSkills, saveTask } from '../lib/db';
   import { imageToDataUrl } from '../lib/images';
@@ -179,7 +180,7 @@
           for (const q of questions) q.skills = [];
         }}
       >
-        {#each SUBJECTS as s (s)}<option value={s}>{s}</option>{/each}
+        {#each activeSubjects() as s (s)}<option value={s}>{s}</option>{/each}
       </select>
     </label>
     <label class="field">

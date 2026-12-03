@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { activeSubjects } from '../lib/subjects.svelte';
   // Type a question and its marking guideline. Handy for Business Studies and
   // Engineering Studies, where questions are mostly words: one your teacher
   // set, one from a textbook, or a past HSC question typed out.
@@ -8,13 +9,13 @@
   import { href } from '../lib/router.svelte';
   import { choiceFor, groupBySkill, saveProblems, type SaveResult } from '../lib/practice/save';
   import SkillTags from '../components/SkillTags.svelte';
-  import { SUBJECTS, type Skill } from '../lib/types';
+  import { type Skill } from '../lib/types';
   import { untrack } from 'svelte';
 
   let { subject: initial }: { subject?: string } = $props();
 
   let skills = $state.raw<Skill[]>([]);
-  let subject = $state<string>(untrack(() => (initial && (SUBJECTS as readonly string[]).includes(initial) ? initial : 'Business Studies')));
+  let subject = $state<string>(untrack(() => (initial && activeSubjects().includes(initial) ? initial : (activeSubjects().includes('Business Studies') ? 'Business Studies' : (activeSubjects()[0] ?? '')))));
   let skill = $state('new');
   let name = $state('');
   let source = $state('');
@@ -89,7 +90,7 @@
           into = [];
         }}
       >
-        {#each SUBJECTS as s (s)}<option value={s}>{s}</option>{/each}
+        {#each activeSubjects() as s (s)}<option value={s}>{s}</option>{/each}
       </select>
     </label>
     <label class="field">

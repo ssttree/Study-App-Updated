@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isRemoved } from '../lib/subjects.svelte';
   import { withCourse } from '../lib/practice/course';
   import QuestionCount, { countPart, savedCount } from '../components/QuestionCount.svelte';
   import { loadPractice, relativeDay, shortSubject, type PracticeCollection } from '../lib/practice/load';
@@ -18,7 +19,7 @@
 
   /** Business Studies and Engineering Studies: no SmarterEd sheets, so they start from the syllabus. */
   const written = Object.keys(STARTER_SKILLS);
-  const needsSetup = $derived(data ? written.filter((subject) => !data!.skills.some((s) => s.subject === subject)) : []);
+  const needsSetup = $derived(data ? written.filter((subject) => !isRemoved(subject) && !data!.skills.some((s) => s.subject === subject)) : []);
   let settingUp = $state('');
 
   async function setUp(subject: string) {
