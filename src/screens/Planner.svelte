@@ -37,7 +37,7 @@
   import type { Availability, BlockTemplate, PlanItem, StudyWindow, Task, WeeklyReview } from '../lib/types';
   import EventDialog, { type EventTarget } from '../components/EventDialog.svelte';
   import { blockItem, blocksOf } from '../lib/planner/blocks';
-  import { waitingForTick, weekSessions } from '../lib/planner/sessions';
+  import { isSession, studyMinutes as sessionMinutes, waitingForTick, weekSessions } from '../lib/planner/sessions';
   import { celebrate } from '../lib/celebrate';
   import { rememberSession } from '../lib/planner/active';
   import { markMissed, missedToAsk, pastReasons, reasonsOf, reasonsText, resetMissed, type Missed } from '../lib/planner/missed';
@@ -98,7 +98,7 @@
     decks: new Map((data?.decks ?? []).map((d) => [d.id, d.name])),
   });
   /** An event with nothing to study in it, like a dentist visit: not study time. */
-  const plainEvent = (it: PlanItem) => it.kind === 'event' && !hasPick(it.study);
+  const plainEvent = (it: PlanItem) => !isSession(it);
 
   // The event window: adding an event, opening an item, or making a block.
   let dialogTarget = $state.raw<EventTarget | null>(null);
@@ -740,7 +740,7 @@
     return `${fmt(start, start.slice(5, 7) !== end.slice(5, 7))} to ${fmt(end, true)}`;
   });
 
-  const planned = (day: BuiltDay) => day.plan.items.filter((it) => it.status !== 'skipped' && !plainEvent(it)).reduce((m, it) => m + it.minutes, 0);
+  const planned = (day: BuiltDay) => sessionMinutes(day.plan.items);
 </script>
 
 <main class="page wide">
