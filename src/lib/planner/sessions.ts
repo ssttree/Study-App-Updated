@@ -19,6 +19,13 @@ export function isSession(it: PlanItem): boolean {
   return hasPick(it.study) || !!it.session || !!it.extra;
 }
 
+/** Minutes of study on a day: sessions that weren't skipped (plain events like a workout left out). */
+export function studyMinutes(items: PlanItem[], opts: { skipOptional?: boolean } = {}): number {
+  return items
+    .filter((it) => it.status !== 'skipped' && isSession(it) && !(opts.skipOptional && it.optional))
+    .reduce((m, it) => m + it.minutes, 0);
+}
+
 export interface WeekSessions {
   done: number;
   /** Sessions on the plan this week that weren't skipped. */

@@ -3,6 +3,7 @@
 
 import { addDays, dateKey, daysBetween, keyToTime, todayKey, weekday } from '../planner/dates';
 import type { Attempt, Card, DayPlan, Deck, ReviewLog } from '../types';
+import { studyMinutes } from '../planner/sessions';
 
 export type Period = 'week' | 'fortnight' | 'month';
 
@@ -97,11 +98,11 @@ export function bySubject(list: Activity[], start: string, end: string): { subje
     .sort((a, b) => b.totals.minutes - a.totals.minutes);
 }
 
-/** Minutes the planner had planned in a range (optional items left out), from the days the app was opened. */
+/** Study minutes the planner had planned in a range (optional items and plain events left out), from the days the app was opened. */
 export function plannedMinutes(plans: DayPlan[], start: string, end: string): number | null {
   const inRange = plans.filter((p) => p.date >= start && p.date <= end);
   if (!inRange.length) return null;
-  return inRange.reduce((m, p) => m + p.items.filter((i) => !i.optional).reduce((s, i) => s + i.minutes, 0), 0);
+  return inRange.reduce((m, p) => m + studyMinutes(p.items, { skipOptional: true }), 0);
 }
 
 /** "5 h 10", "40 min". */

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { blockItem, changedItem, eventItem, withBlock } from '../src/lib/planner/blocks';
-import { isSession, mondayOf, waitingForTick, weekSessions } from '../src/lib/planner/sessions';
+import { isSession, mondayOf, studyMinutes, waitingForTick, weekSessions } from '../src/lib/planner/sessions';
 import { defaultAvailability } from '../src/lib/planner/availability';
 import { saveProblems } from '../src/lib/practice/save';
 import { DB_NAME, flagProblem, getSourcePdf, keepSourcePdf, listProblems, resetDbConnection } from '../src/lib/db';
@@ -79,6 +79,20 @@ describe('sessions done this week', () => {
     expect(isSession(item({ kind: 'event' }))).toBe(false);
     expect(isSession(item({ kind: 'event', session: 'practice' }))).toBe(true);
     expect(isSession(item({ kind: 'flashcards' }))).toBe(true);
+  });
+
+  it('counts every study session in the day total, ticked or not, but not plain events', () => {
+    const day = [
+      item({ id: 'ext1', session: 'apply', minutes: 45, status: 'done' }),
+      item({ id: 'task', kind: 'homework', taskId: 't1', minutes: 60 }),
+      item({ id: 'gym', title: 'Workout', minutes: 60 }),
+      item({ id: 'eng1', session: 'apply', minutes: 30 }),
+      item({ id: 'eng2', session: 'practice', minutes: 30 }),
+      item({ id: 'gone', session: 'practice', minutes: 30, status: 'skipped' }),
+      item({ id: 'maybe', kind: 'flashcards', minutes: 15, optional: true }),
+    ];
+    expect(studyMinutes(day)).toBe(45 + 60 + 30 + 30 + 15);
+    expect(studyMinutes(day, { skipOptional: true })).toBe(45 + 60 + 30 + 30);
   });
 
   it('asks about sessions that were started but not ticked', () => {
